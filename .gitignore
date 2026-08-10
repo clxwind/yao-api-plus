@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+# 包内置前端必须提交（pip install 即用）；通用 dist/ 会误伤，这里显式排除
+!yao_api/ui/dist/
+
+# 依赖（本地安装目录，由 pip --target 生成）
+.deps/
+
+# 前端开发构建产物（仅 frontend/ 下的 dev build 忽略；包内置 ui/dist 不忽略）
+frontend/dist/
+frontend/node_modules/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 工具 / 日志 / 临时
+.workbuddy/
+.live_server.log
+*.log
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,283 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { ArrowRight, Setting, Document } from '@element-plus/icons-vue'
+import { useDocStore } from '@/store/doc'
+import MethodBadge from './MethodBadge.vue'
+
+const store = useDocStore()
+const docMgmtOpen = ref(true)
+
+// 自定义文档页入口（来自 config.custom_docs）
+const customDocs = computed(() => store.customDocs)
+
+interface TreeNode {
+  key: string
+  label: string
+  isGroup: boolean
+  isEndpoint: boolean
+  endpointId?: string
+  count?: number
+  method?: string
+  summary?: string
+  path?: string
+  children?: TreeNode[]
+}
+
+// 把分组 → 接口 的扁平结构转成 el-tree 的层级数据
+const treeData = computed<TreeNode[]>(() =>
+  store.filteredGroups.map((g) => ({
+    key: `g:${g.name}`,
+    label: g.name,
+    isGroup: true,
+    isEndpoint: false,
+    count: g.endpoints.length,
+    children: g.endpoints.map((ep) => ({
+      key: ep.id,
+      label: ep.summary || ep.path,
+      isGroup: false,
+      isEndpoint: true,
+      endpointId: ep.id,
+      method: ep.method,
+      summary: ep.summary,
+      path: ep.path
+    }))
+  }))
+)
+
+// 展开态以 store.expandedTags 为准；搜索时强制全展开
+const expandedKeys = computed<string[]>(() =>
+  store.isSearching
+    ? store.filteredGroups.map((g) => `g:${g.name}`)
+    : Array.from(store.expandedTags).map((n) => `g:${n}`)
+)
+
+function onNodeClick(data: any): void {
+  const n = data as TreeNode
+  if (n.isGroup) store.toggleGroup(n.label)
+  else if (n.endpointId) store.openEndpoint(n.endpointId)
+}
+function onExpand(data: any): void {
+  const n = data as TreeNode
+  if (n.isGroup) store.toggleGroup(n.label)
+}
+function onCollapse(data: any): void {
+  const n = data as TreeNode
+  if (n.isGroup) store.toggleGroup(n.label)
+}
+</script>
+
+<template>
+  <div class="group-tree">
+    <div class="tree-title">接口分组</div>
+
+    <!-- 文档管理：全局参数等集中入口 -->
+    <div class="tree-mgmt">
+      <div class="group-head" @click="docMgmtOpen = !docMgmtOpen">
+        <el-icon class="caret" :class="{ open: docMgmtOpen }">
+          <ArrowRight />
+        </el-icon>
+        <span class="group-name">文档管理</span>
+      </div>
+      <div v-show="docMgmtOpen" class="group-children">
+        <div
+          class="mgmt-node"
+          :class="{ active: store.isGlobalParamsActive }"
+          @click="store.openGlobalParams()"
+        >
+          <el-icon class="mgmt-icon"><Setting /></el-icon>
+          <span class="mgmt-label">全局参数设置</span>
+        </div>
+        <div
+          v-for="(cd, i) in customDocs"
+          :key="`custom-${i}`"
+          class="mgmt-node"
+          :class="{ active: store.activeTabId === `__custom__${i}` }"
+          :title="cd.name"
+          @click="store.openCustomDoc(i)"
+        >
+          <el-icon class="mgmt-icon"><Document /></el-icon>
+          <span class="mgmt-label">{{ cd.name }}</span>
+        </div>
+      </div>
+    </div>
+
+    <el-tree
+      class="ep-tree"
+      :data="treeData"
+      node-key="key"
+      :expand-on-click-node="false"
+      :highlight-current="true"
+      :current-node-key="store.activeEndpoint?.id"
+      :expanded-keys="expandedKeys"
+      @node-click="onNodeClick"
+      @node-expand="onExpand"
+      @node-collapse="onCollapse"
+    >
+      <template #default="{ data }">
+        <div
+          class="tree-node"
+          :class="{ 'is-group': data.isGroup, 'is-endpoint': data.isEndpoint }"
+        >
+          <template v-if="data.isGroup">
+            <span class="group-label" :title="data.label">{{ data.label }}</span>
+            <span class="group-count">{{ data.count }}</span>
+          </template>
+          <template v-else>
+            <MethodBadge :method="data.method" class="node-badge" />
+            <div class="node-text">
+              <div class="node-summary">{{ data.summary || data.path }}</div>
+              <div class="node-path">{{ data.path }}</div>
+            </div>
+          </template>
+        </div>
+      </template>
+    </el-tree>
+
+    <el-empty v-if="!store.filteredGroups.length" description="无匹配分组" :image-size="60" />
+  </div>
+</template>
+
+<style scoped>
+.group-tree {
+  padding: 12px 8px;
+}
+.tree-title {
+  font-size: 12px;
+  color: var(--yao-api-muted);
+  padding: 4px 12px 8px;
+  letter-spacing: 1px;
+}
+.tree-mgmt {
+  margin-bottom: 4px;
+}
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: var(--yao-api-radius-sm);
+  cursor: pointer;
+  color: var(--yao-api-text);
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.group-head:hover {
+  background: var(--yao-api-primary-soft2);
+}
+.caret {
+  flex: none;
+  color: var(--yao-api-muted);
+  transition: transform 0.18s ease, color 0.15s ease;
+}
+.caret.open {
+  transform: rotate(90deg);
+  color: var(--el-color-primary);
+}
+.group-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-children {
+  padding-left: 4px;
+}
+.mgmt-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 16px;
+  border-radius: var(--yao-api-radius-sm);
+  cursor: pointer;
+  color: var(--yao-api-subtext);
+  transition: background 0.15s, color 0.15s;
+}
+.mgmt-node:hover {
+  background: var(--yao-api-primary-soft2);
+}
+.mgmt-node.active {
+  background: var(--yao-api-primary-soft);
+  color: var(--el-color-primary);
+}
+.mgmt-icon {
+  flex: none;
+  font-size: 15px;
+}
+.mgmt-label {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* el-tree 节点内容样式（覆盖默认 hover / 选中色，统一到主题令牌） */
+.ep-tree {
+  --el-tree-node-hover-bg-color: var(--yao-api-primary-soft2);
+  background: transparent;
+}
+.ep-tree :deep(.el-tree-node__content) {
+  height: auto;
+  padding: 6px 8px;
+  border-radius: var(--yao-api-radius-sm);
+}
+.ep-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--yao-api-primary-soft);
+}
+.tree-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.group-label {
+  flex: 1;
+  font-weight: 600;
+  color: var(--yao-api-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-count {
+  flex: none;
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--yao-api-muted);
+  background: var(--yao-api-bg);
+  border-radius: 10px;
+  padding: 0 8px;
+  min-width: 22px;
+  text-align: center;
+}
+.node-badge {
+  flex: none;
+}
+.node-text {
+  flex: 1;
+  min-width: 0;
+}
+.node-summary {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--yao-api-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-path {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--yao-api-muted);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ep-tree :deep(.el-tree-node.is-current) .node-summary {
+  color: var(--el-color-primary);
+}
+.ep-tree :deep(.el-tree-node.is-current) .node-path {
+  color: var(--el-color-primary);
+  opacity: 0.85;
+}
+</style>

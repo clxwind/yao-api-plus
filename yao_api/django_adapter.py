@@ -1,0 +1,197 @@
+"""Django 适配器（基础可用版）。
+
+Django 同样没有 ``app.openapi()``，由调用方通过 ``spec`` 或 ``openapi_url``
+提供主 spec。本适配器提供视图与 URLConf，把 SPA 挂载到 ``/docs/yao-api``，
+``/yao-api/*`` 提供数据接口并支持 Basic 文档密码。生产环境建议静态文件交由
+WhiteNoise / nginx 托管，这里仅做开发/演示可用的简单文件服务。
+
+用法（urls.py）：
+
+    from yao_api import YaoDjango
+    yao = YaoDjango(frontend_dist="frontend/dist", spec=my_openapi_dict,
+                    doc_password="yao123")
+    urlpatterns = [path("", include(yao.urlpatterns))]
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .aggregate import fetch_remote_specs, merge_specs
+from .auth import AuthRateLimiter, parse_basic
+from .config import build_config
+from .security import apply_to
+from .spec import normalize_openapi
+
+
+class YaoDjango:
+    def __init__(
+        self,
+        mount_path: str = "/docs/yao-api",
+        frontend_dist: Optional[str] = None,
+        spec: Optional[Dict[str, Any]] = None,
+        openapi_url: Optional[str] = None,
+        title: Optional[str] = None,
+        group_order: Optional[List[str]] = None,
+        global_headers: Optional[List[Dict[str, Any]]] = None,
+        doc_password: Optional[str] = None,
+        custom_docs: Optional[List[Dict[str, Any]]] = None,
+        aggregation: Optional[List[Dict[str, str]]] = None,
+        auth_username: Optional[str] = None,
+        auth_rate_limit: bool = True,
+        max_auth_failures: int = 50,
+    ) -> None:
+        self.mount_path = mount_path.rstrip("/") or "/"
+        self.doc_password = doc_password
+        self.auth_username = auth_username
+        # 鉴权仅在用户名与密码都设置时启用
+        self.auth_enabled = bool(auth_username and doc_password)
+        # 失败尝试限速（防爆破）
+        self.rate_limiter = (
+            AuthRateLimiter(max_failures=max_auth_failures)
+            if (self.auth_enabled and auth_rate_limit)
+            else None
+        )
+        self.title = title
+        self.group_order = group_order
+        self.global_headers = global_headers
+
+        dist = self._resolve_dist(frontend_dist)
+        if not dist.exists():
+            raise FileNotFoundError(f"前端构建产物不存在：{dist}")
+        self.dist = dist
+
+        self.custom_docs = self._load_custom_docs(custom_docs or [])
+        self._spec = self._build_spec(spec, openapi_url, aggregation)
+
+    # ------------------------------------------------------------------ #
+    def _resolve_dist(self, frontend_dist: Optional[str]) -> Path:
+        if frontend_dist:
+            p = Path(frontend_dist)
+            if not p.is_absolute():
+                p = Path.cwd() / p
+            return p.resolve()
+        return (Path(__file__).parent / "ui" / "dist").resolve()
+
+    def _load_custom_docs(self, docs):
+        out = []
+        for d in docs:
+            item = dict(d)
+            if "file" in item and "markdown" not in item:
+                fp = Path(item["file"])
+                if not fp.is_absolute():
+                    fp = Path.cwd() / fp
+                item["markdown"] = fp.read_text(encoding="utf-8") if fp.exists() else ""
+            out.append(item)
+        return out
+
+    def _build_spec(self, spec, openapi_url, aggregation):
+        primary = spec
+        if primary is None and openapi_url:
+            try:
+                import httpx
+
+                primary = httpx.get(openapi_url, timeout=5.0).json()
+            except Exception:
+                primary = {"openapi": "3.1.0", "info": {"title": self.title or "API"}, "paths": {}}
+        if primary is None:
+            primary = {"openapi": "3.1.0", "info": {"title": self.title or "API"}, "paths": {}}
+        if aggregation:
+            remotes = fetch_remote_specs(aggregation)
+            primary = merge_specs(primary, remotes)
+        return normalize_openapi(primary)
+
+    # ------------------------------------------------------------------ #
+    # Django 视图
+    # ------------------------------------------------------------------ #
+    def _authorized(self, request) -> bool:
+        if not self.auth_enabled:
+            return True
+        creds = parse_basic(request.META.get("HTTP_AUTHORIZATION"))
+        if creds is None:
+            return False
+        ok = hmac.compare_digest(creds[0], self.auth_username or "") and hmac.compare_digest(
+            creds[1], self.doc_password or ""
+        )
+        if ok and self.rate_limiter is not None:
+            self.rate_limiter.reset(request.META.get("REMOTE_ADDR", "unknown"))
+        return ok
+
+    def _challenge(self, request=None):
+        from django.http import JsonResponse
+
+        # 失败尝试限速（防爆破）
+        if self.rate_limiter is not None and request is not None:
+            ip = request.META.get("REMOTE_ADDR", "unknown")
+            self.rate_limiter.record_failure(ip)
+            if self.rate_limiter.is_blocked(ip):
+                resp = JsonResponse({"detail": "Too Many Requests"}, status=429)
+                resp["Retry-After"] = "60"
+                apply_to(resp.headers)
+                return resp
+        # 前端自己渲染登录页，不带 WWW-Authenticate，避免浏览器弹原生框
+        resp = JsonResponse({"detail": "Unauthorized"}, status=401)
+        apply_to(resp.headers)
+        return resp
+
+    def auth_view(self, request):
+        from django.http import JsonResponse
+
+        resp = JsonResponse({"required": self.auth_enabled, "type": "basic"})
+        apply_to(resp.headers)
+        return resp
+
+    def openapi_view(self, request):
+        from django.http import JsonResponse
+
+        if not self._authorized(request):
+            return self._challenge(request)
+        resp = JsonResponse(self._spec, json_dumps_params={"ensure_ascii": False, "indent": 2})
+        apply_to(resp.headers)
+        return resp
+
+    def config_view(self, request):
+        from django.http import JsonResponse
+
+        if not self._authorized(request):
+            return self._challenge(request)
+        cfg = build_config(
+            title=self.title,
+            group_order=self.group_order,
+            global_headers=self.global_headers,
+            custom_docs=self.custom_docs,
+            auth_enabled=self.auth_enabled,
+        )
+        resp = JsonResponse(cfg, json_dumps_params={"ensure_ascii": False, "indent": 2})
+        apply_to(resp.headers)
+        return resp
+
+    def ui_view(self, request, filename: str = ""):
+        from django.http import FileResponse, Http404
+
+        filename = filename or "index.html"
+        target = self.dist / filename
+        if not (target.exists() and target.is_file()):
+            target = self.dist / "index.html"
+        if not target.exists():
+            raise Http404()
+        resp = FileResponse(open(target, "rb"))
+        apply_to(resp.headers)
+        return resp
+
+    # ------------------------------------------------------------------ #
+    @property
+    def urlpatterns(self):
+        from django.urls import path
+
+        mp = self.mount_path
+        return [
+            path("yao-api/auth.json", self.auth_view, name="yao-api_auth"),
+            path("yao-api/openapi.json", self.openapi_view, name="yao-api_openapi"),
+            path("yao-api/config.json", self.config_view, name="yao-api_config"),
+            path(f"{mp.lstrip('/')}/", self.ui_view, name="yao_ui_root"),
+            path(f"{mp.lstrip('/')}/<path:filename>", self.ui_view, name="yao_ui"),
+        ]

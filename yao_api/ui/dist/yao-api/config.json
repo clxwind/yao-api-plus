@@ -1,0 +1,19 @@
+{
+  "title": "示例商城 API",
+  "group_order": ["用户", "订单", "支付"],
+  "global_headers": [
+    { "name": "Authorization", "required": false, "example": "Bearer <token>" },
+    { "name": "X-Tenant-Id", "required": false, "example": "1001" }
+  ],
+  "doc_password": false,
+  "custom_docs": [
+    {
+      "name": "接入指南",
+      "markdown": "# 接入指南\n\n本文档由 yao-api 生成，介绍如何快速接入示例商城 API。\n\n## 1. 获取令牌\n\n所有写操作都需要在请求头携带 `Authorization`：\n\n```http\nAuthorization: Bearer <your-token>\n```\n\n## 2. 公共参数\n\n| 参数 | 位置 | 说明 |\n| --- | --- | --- |\n| Authorization | header | 鉴权令牌 |\n| X-Tenant-Id | header | 租户 ID |\n\n## 3. 错误码\n\n- `401` 未授权\n- `404` 资源不存在\n- `500` 服务异常\n\n> 提示：可在「全局参数设置」里预填这些公共参数，调试时自动注入。\n"
+    },
+    {
+      "name": "更新日志",
+      "markdown": "# 更新日志\n\n## v1.0.0 (2026-08-01)\n\n- 初始版本发布\n- 支持用户、订单、支付三组接口\n\n## v0.9.0 (2026-07-15)\n\n- 内测版本\n- 完成调试区与离线导出\n"
+    }
+  ]
+}

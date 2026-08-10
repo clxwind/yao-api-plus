@@ -1,0 +1,27 @@
+# yao-api 演示编排： docs 服务把官方示例 app 挂上文档，并聚合另一个 user-svc 的 OpenAPI。
+# 生产部署时把 docs 的 --app 换成你的业务 app，并用 nginx 在前面前置 HTTPS。
+#
+# 用法：
+#   docker compose up --build
+#   访问 http://localhost:8000/docs/yao-api
+services:
+  # 被聚合的第二个服务（仅暴露内网端口）
+  user-svc:
+    build: .
+    command: uvicorn example.cli_demo:app --host 0.0.0.0 --port 8001
+    expose:
+      - "8001"
+
+  # 文档服务：挂载示例 app + 聚合 user-svc
+  docs:
+    build: .
+    command:
+      - yao-api-serve
+      - --app=example.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --aggregation=用户服务=http://user-svc:8001/openapi.json
+    ports:
+      - "8000:8000"
+    depends_on:
+      - user-svc

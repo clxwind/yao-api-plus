@@ -1,0 +1,165 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  background: var(--yao-api-bg);
+  color: var(--yao-api-text);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+/* 切换皮肤时临时给整页元素加颜色过渡，避免颜色瞬间跳变晃眼（由 .theme-transition 类控制，仅生效约 350ms） */
+.theme-transition,
+.theme-transition * {
+  transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease !important;
+}
+
+/* ---- 统一圆角：让 Element Plus 原生组件与自绘组件共用同一套圆角 ---- */
+:root {
+  --el-border-radius-base: 8px;
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: 20px;
+  --yao-api-radius-sm: 6px;
+  --yao-api-radius: 8px;
+  --yao-api-radius-lg: 12px;
+  /* 统一间距刻度 */
+  --yao-api-space-xs: 4px;
+  --yao-api-space-sm: 8px;
+  --yao-api-space-md: 12px;
+  --yao-api-space-lg: 16px;
+  --yao-api-space-xl: 20px;
+}
+
+/* ---- 跨页面共享工具类：保证各视图的标题/卡片标题风格一致 ---- */
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.page-title {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--yao-api-text);
+  margin: 0;
+}
+.page-sub {
+  font-size: 13px;
+  color: var(--yao-api-muted);
+}
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--yao-api-text);
+}
+
+/* ---- 主题设计令牌（Design Tokens）----
+   换肤 = 切换 :root[data-theme] 上的一组变量；
+   Element Plus 组件通过 --el-color-primary 同步主色，
+   暗色通过 html.dark + 官方 dark css-vars 生效。 */
+
+:root,
+:root[data-theme='blue'] {
+  --yao-api-primary: #1677ff;
+  --yao-api-primary-hover: #4093ff;
+  --yao-api-primary-soft: #dbeafe; /* 选中/激活浅底 */
+  --yao-api-primary-soft2: #eff6ff; /* hover 浅底 */
+  --yao-api-primary-border: #1677ff; /* 激活左边框 */
+  --yao-api-bg: #eef4ff; /* 主区：明显冷蓝灰 */
+  --yao-api-aside-bg: #f5f8ff; /* 侧边：淡蓝 */
+  --yao-api-panel: #f8fbff; /* 顶部：更淡的蓝色 */
+  --yao-api-border: #c7d8f5;
+  --yao-api-text: #1e293b;
+  --yao-api-subtext: #475569;
+  --yao-api-muted: #7b8fab;
+  --yao-api-skeleton: #dbe4f2;
+  --el-color-primary: #1677ff;
+  --el-color-primary-light-3: #69a3ff;
+  --el-color-primary-light-5: #a3c8ff;
+  --el-color-primary-light-7: #d6e8ff;
+  --el-color-primary-light-8: #e6f0ff;
+  --el-color-primary-light-9: #f0f5ff;
+  --el-color-primary-dark-2: #0e5fd8;
+}
+
+/* 翠绿：顶部/侧边/主区都带薄荷青色调，与蓝色明显区分 */
+:root[data-theme='green'] {
+  --yao-api-primary: #18a058;
+  --yao-api-primary-hover: #36b46d;
+  --yao-api-primary-soft: #d1f0dd;
+  --yao-api-primary-soft2: #e9f7ef;
+  --yao-api-primary-border: #18a058;
+  --yao-api-bg: #e9f6ef;
+  --yao-api-aside-bg: #f2faf6;
+  --yao-api-panel: #f6fbf8;
+  --yao-api-border: #c7e8d4;
+  --yao-api-text: #16402b;
+  --yao-api-subtext: #3d6b51;
+  --yao-api-muted: #5e8a72;
+  --yao-api-skeleton: #d2ecdd;
+  --el-color-primary: #18a058;
+  --el-color-primary-light-3: #5cc089;
+  --el-color-primary-light-5: #8fd2ad;
+  --el-color-primary-light-7: #c2e9d2;
+  --el-color-primary-light-8: #dff3e8;
+  --el-color-primary-light-9: #f0faf4;
+  --el-color-primary-dark-2: #138046;
+}
+
+/* 霞红：顶部/侧边/主区都带淡粉色调 */
+:root[data-theme='rose'] {
+  --yao-api-primary: #f04866;
+  --yao-api-primary-hover: #f47087;
+  --yao-api-primary-soft: #fcd5de;
+  --yao-api-primary-soft2: #feebef;
+  --yao-api-primary-border: #f04866;
+  --yao-api-bg: #fdeef2;
+  --yao-api-aside-bg: #fff5f7;
+  --yao-api-panel: #fff8fa;
+  --yao-api-border: #f3cdd8;
+  --yao-api-text: #3d1f29;
+  --yao-api-subtext: #6b4a55;
+  --yao-api-muted: #956d7a;
+  --yao-api-skeleton: #f2dce2;
+  --el-color-primary: #f04866;
+  --el-color-primary-light-3: #f47b92;
+  --el-color-primary-light-5: #f8a6b5;
+  --el-color-primary-light-7: #fbd2da;
+  --el-color-primary-light-8: #fdeaee;
+  --el-color-primary-light-9: #fef3f5;
+  --el-color-primary-dark-2: #d8354f;
+}
+
+/* 暗色主题：覆盖表面/文字令牌；组件细节由 element-plus dark css-vars 接管 */
+:root.dark {
+  --yao-api-primary: #1668dc;
+  --yao-api-primary-hover: #3c82e6;
+  --yao-api-primary-soft: rgba(22, 104, 220, 0.18);
+  --yao-api-primary-soft2: rgba(22, 104, 220, 0.1);
+  --yao-api-primary-border: #1668dc;
+  --yao-api-bg: #0f0f0f;
+  --yao-api-aside-bg: #1a1a1a;
+  --yao-api-panel: #1d1d1d;
+  --yao-api-border: #2c2c2c;
+  --yao-api-text: #e6e6e6;
+  --yao-api-subtext: #b0b0b0;
+  --yao-api-muted: #7a7a7a;
+  --yao-api-skeleton: #2a2a2a;
+  --el-color-primary: #1668dc;
+  --el-color-primary-light-3: #4a86e6;
+  --el-color-primary-light-5: #6ba0ec;
+  --el-color-primary-light-7: #9cc0f2;
+  --el-color-primary-light-8: #bcd2f6;
+  --el-color-primary-light-9: #16273f;
+  --el-color-primary-dark-2: #1255b8;
+}

@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+
+# 本地依赖 / 虚拟环境（镜像内重新安装）
+.deps/
+.venv/
+venv/
+env/
+
+# 前端构建中间产物（由 Docker 多阶段重新构建）
+frontend/dist/
+frontend/node_modules/
+yao_api/ui/dist/
+
+# 测试 / CI / 元数据
+.github/
+.workbuddy/
+tests/
+
+# VCS / 编辑器
+.git/
+.idea/
+.vscode/
+Dockerfile
+.dockerignore
+README.md
+CHANGELOG.md

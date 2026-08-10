@@ -1,0 +1,40 @@
+name: Release to PyPI
+
+# 在 PyPI 项目「yao-api」的 Publishing 中配置 GitHub Trusted Publisher：
+#   仓库 = <owner>/yao-api，工作流 = release.yml，环境 = release
+# 配置好后本工作流通过 OIDC 免 Token 发布，无需任何 secret。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  release:
+    name: Build & publish (Trusted Publisher)
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write # OIDC 必需
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build frontend (base=/docs/yao-api/)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build:docs
+      - name: Sync dist into package
+        run: python scripts/sync_ui_dist.py
+      - name: Build wheel & sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Publish via Trusted Publisher (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
