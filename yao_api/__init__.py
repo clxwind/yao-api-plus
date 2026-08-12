@@ -5,7 +5,7 @@
 本土化的 API 文档体验。
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 from .core import YaoAPI
 from .decorators import order
