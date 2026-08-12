@@ -1,13 +1,18 @@
 """一键发布 yao-api 到 PyPI：版本校验 → build → twine check → upload。
 
-沙箱/CI 无网时请改用 `--dry-run`（只构建 + 校验，不上传），或配置 PyPI
-Trusted Publisher（OIDC）由 GitHub Actions 在 `ci.yml` 的 build job 后上传。
+沙箱/CI 无网时请改用 `--dry-run`（只构建 + 校验，不上传）。
+
+⚠️ 仓库托管在 gitee 时的说明：
+- 本项目的 `.github/workflows/*.yml` 是 GitHub Actions 格式，gitee 不会触发；
+  若需要 gitee 上的自动构建/发布，需改用 Gitee Go。
+- PyPI 的 Trusted Publisher（OIDC 免令牌）仅支持 GitHub/GitLab，gitee 不可用；
+  因此 gitee 仓库请用下方「本地 Token 上传」方式发布。
 
 本地用法（需有网 + PyPI Token）：
     pip install build twine
-    # 方式 A：Token 上传
-    export TWINE_USERNAME=__token__
-    export TWINE_PASSWORD=pypi-xxxxxxxx
+    # 方式 A：Token 上传（PowerShell 用 $env: 设置变量）
+    $env:TWINE_USERNAME="__token__"
+    $env:TWINE_PASSWORD="pypi-xxxxxxxx"
     python scripts/publish.py
     # 方式 B：只校验不发布
     python scripts/publish.py --dry-run
