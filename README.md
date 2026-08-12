@@ -215,7 +215,33 @@ python scripts/publish.py
 
 > ⚠️ **PyPI 不允许上传重复版本号**，所以每次发版必须先 bump。`bump_version.py` 还支持 `minor`/`major`/`--set X.Y.Z`，以及 `--tag`（打 `vX.Y.Z` 标签）、`--commit`（提交改动）。
 
-> 💡 若以后想自动化：把仓库镜像到 GitHub 后，`.github/workflows/release.yml`（Trusted Publisher 免令牌）即可生效；但当前以 gitee + 本地发布为准。
+### 方案 A：自动发布（gitee 镜像 → GitHub Actions 免令牌）
+
+在保留上方**本地发布**的前提下，可叠加一套「推 gitee 自动发 PyPI」的自动化。原理：gitee 镜像到 GitHub → 打 `v*` tag 触发 `.github/workflows/release.yml` → 通过 **PyPI Trusted Publisher（OIDC）免令牌**发布。本地发布与自动发布**并存，互不冲突**。
+
+**一次性配置：**
+1. 在 GitHub 新建**同名空仓库** `yao-api`（不要勾选初始化 README/LICENSE，避免首次推送冲突）。
+2. gitee 仓库「**设置 → 仓库镜像推送管理 → 添加镜像**」：
+   - 镜像方向：**推送**（gitee → GitHub）
+   - 目标地址：`https://github.com/<你的GitHub用户名>/yao-api.git`
+   - 认证：你的 GitHub 用户名 + 有 `repo` 权限的 Personal Access Token
+   - **勾选「推送时同步标签」**（Tag 不镜像就不会触发发布）
+3. PyPI 项目 `yao-api` 的「**Publishing**」配置 Trusted Publisher：
+   - PyPI project name：`yao-api`
+   - Publisher：`GitHub`
+   - Owner：`<你的GitHub用户名>`
+   - Repository name：`yao-api`
+   - Workflow name：`release.yml`
+   - Environment name：`release`
+4.（建议）GitHub 仓库的默认分支设为 `master`（与 gitee 一致），避免后续混乱。
+
+**以后自动发版：**
+```bash
+python scripts/bump_version.py patch --tag     # 自增并打 vX.Y.Z 标签
+git push && git push --tags                    # 推 gitee → 自动镜像到 GitHub
+# → GitHub Actions 检测到 v* tag → 构建 + OIDC 免令牌发 PyPI
+```
+> 说明：`.github/workflows/release.yml` 已写好（tag 触发、构建前端、打包、OIDC 发布，无需任何 Token/Secret）。它**只在 GitHub 上生效**；gitee 上不会运行，也不影响本地发布。如需在 gitee 直连自动发布，需改用付费的 Gitee Go（已放弃）。
 
 ## 目录结构
 
