@@ -179,20 +179,43 @@ server {
 - **密码不下发**：前端只拿到 `auth_enabled` 布尔，明文密码绝不出现在 `config.json`；校验在服务端用恒定时间比较，防时序侧信道。
 - **无原生弹窗**：401 不带 `WWW-Authenticate`，由自研前端渲染登录页，避免浏览器原生登录框遮挡。
 
-## 发布到 PyPI
+## 发布到 PyPI（本地 Token 流程）
 
-两种方式，任选其一：
+仓库托管在 gitee，PyPI 的 Trusted Publisher（OIDC）只支持 GitHub/GitLab，因此采用**本地 Token 上传**。脚本已封装好版本校验、构建、上传全流程。
 
-1. **Trusted Publisher（OIDC，推荐，免 Token）**：在 PyPI 项目 `yao-api` 的「Publishing」里配置 GitHub Actions 信任发布（指定仓库、工作流 `ci.yml`、环境）。CI 的 `build` job 已产出 `dist/*` 产物，后续把上传步骤指向该产物即可，无需任何 Token。
-2. **本地上传**：在有网机器执行
-   ```bash
-   pip install build twine
-   python -m build
-   twine upload dist/*
-   ```
-   需要你的 PyPI 账号 Token（`__token__`）。
+**前置（只需一次）：**
+```bash
+pip install build twine
+```
 
-> 发版前请同步 `yao_api/__init__.py` 的 `__version__` 与 `pyproject.toml` 的 `version`。
+**每次发版标准动作：**
+```bash
+# 1) 自增版本号（同步改 pyproject.toml 与 yao_api/__init__.py）
+python scripts/bump_version.py patch          # 0.1.0 -> 0.1.1
+
+# 2) 仅当改了前端时，重建并同步前端到包内（否则用已提交的 yao_api/ui/dist）
+python scripts/publish.py --rebuild-ui
+
+# 3) 配置令牌并上传（令牌只存在环境变量，不进仓库）
+# PowerShell：
+$env:TWINE_USERNAME="__token__"
+$env:TWINE_PASSWORD="pypi-你的令牌"            # 含 pypi- 前缀
+python scripts/publish.py
+# 或单变量写法：
+$env:PYPI_TOKEN="pypi-你的令牌"
+python scripts/publish.py
+```
+
+`scripts/publish.py` 会在上传前：
+- 校验 `pyproject.toml` 与 `__init__.py` 版本一致；
+- 在线查询 PyPI，若该版本已存在会直接中止（PyPI 不允许重传同版本），提示先 `bump_version.py`；
+- 执行 `python -m build` + `twine check`。
+
+其它有用参数：`--dry-run`（仅构建+校验，不上传，无需令牌）、`--no-build`（跳过构建直接上传已有 `dist/`）、`--skip-version-check`（离线时跳过在线检查）。
+
+> ⚠️ **PyPI 不允许上传重复版本号**，所以每次发版必须先 bump。`bump_version.py` 还支持 `minor`/`major`/`--set X.Y.Z`，以及 `--tag`（打 `vX.Y.Z` 标签）、`--commit`（提交改动）。
+
+> 💡 若以后想自动化：把仓库镜像到 GitHub 后，`.github/workflows/release.yml`（Trusted Publisher 免令牌）即可生效；但当前以 gitee + 本地发布为准。
 
 ## 目录结构
 
