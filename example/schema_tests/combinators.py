@@ -4,6 +4,7 @@
 Response Object 引用、文档内非 components 引用、外部引用、无法解析的引用、3.0 nullable、default / 2XX 范围响应）
 见前端测试夹具 schema-features.openapi.json 与 openapi-30.openapi.json。
 """
+from __future__ import annotations
 
 from typing import Annotated, Literal, Union
 

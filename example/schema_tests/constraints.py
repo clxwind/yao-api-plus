@@ -2,6 +2,7 @@
 
 实际接口会进行相应参数校验（422）。
 """
+from __future__ import annotations
 
 from enum import Enum, IntEnum
 from typing import Annotated, Literal

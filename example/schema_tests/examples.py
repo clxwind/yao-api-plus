@@ -3,6 +3,7 @@
 Example Object 引用（components/examples + $ref）与 Media Type 级命名 examples 的多示例选择能力
 见 fixture 与「尚未支持」说明。本轮文档页对多命名 examples 仅取第一个。
 """
+from __future__ import annotations
 
 from typing import Annotated, Any
 

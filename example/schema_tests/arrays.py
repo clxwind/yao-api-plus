@@ -2,6 +2,7 @@
 
 验证点：基础类型数组不应出现冗余 [item] 行；带约束 / 描述 / 枚举的元素仍可查看；字典键值结构与 additionalProperties。
 """
+from __future__ import annotations
 
 from typing import Annotated, Any
 

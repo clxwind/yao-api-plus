@@ -3,6 +3,7 @@
 覆盖组合：必填不可空 / 必填可空 / 非必填不可空 / 非必填可空 / 任意类型必填，
 以及数组 / 对象 / 枚举的可空写法。实际接口会做参数校验。
 """
+from __future__ import annotations
 
 from typing import Any
 

@@ -31,6 +31,8 @@ test = [
     "pytest",
     "flask",
     "django",
+    "python-multipart",
+    "eval-type-backport; python_version < '3.10'",
 ]
 lint = [
     "ruff",
@@ -41,6 +43,7 @@ build = [
 # 演示应用（example/）运行所需的额外依赖，不属于库的运行时依赖
 demo = [
     "python-multipart",
+    "eval-type-backport; python_version < '3.10'",
 ]
 dev = [
     { include-group = "test" },

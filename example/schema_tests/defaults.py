@@ -5,6 +5,7 @@
 - false、0、空字符串等假值默认值正确展示，不被当作无默认值；
 - 使用 default_factory 的字段 OpenAPI **不会**声明默认值，文档应如实显示 —，不人为推断。
 """
+from __future__ import annotations
 
 from enum import Enum
 from typing import Any

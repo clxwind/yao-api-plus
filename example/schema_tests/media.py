@@ -3,6 +3,7 @@
 说明：octet-stream / text/plain / xml / 多 Content-Type 无法由 FastAPI 的声明式参数自然生成，
 这里通过 openapi_extra 以合法 OpenAPI 补充 requestBody 描述；接口本身可正常调用。
 """
+from __future__ import annotations
 
 from typing import Annotated
 from xml.etree import ElementTree as ET

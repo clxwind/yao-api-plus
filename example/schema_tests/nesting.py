@@ -2,6 +2,7 @@
 
 `PageResult[UserInfo]` 是后续长期验证复杂响应模型、Mock 与离线导出的基准接口。
 """
+from __future__ import annotations
 
 from typing import Any, Generic, TypeVar
 

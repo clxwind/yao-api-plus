@@ -2,6 +2,7 @@
 
 验证点：文档只展示真实声明的说明，不根据字段名猜测；无说明字段不应出现编造的描述。
 """
+from __future__ import annotations
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field

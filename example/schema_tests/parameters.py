@@ -3,6 +3,7 @@
 FastAPI 可自然生成的参数案例在此覆盖；PathItem 级参数、Operation 覆盖、Parameter Object
 引用等场景见 fixture（schema-features.openapi.json）。
 """
+from __future__ import annotations
 
 from enum import Enum
 from typing import Annotated, Any
