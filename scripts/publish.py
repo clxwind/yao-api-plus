@@ -9,7 +9,7 @@
 
 标准本地发布流程（每次发版）：
     1) 自增版本号（同步改 pyproject.toml 与 yao_api_plus/__init__.py）：
-        uv run python scripts/bump_version.py patch        # 0.1.0 -> 0.1.1
+        uv run python scripts/bump_version.py patch        # 0.2.0 -> 0.2.1
     2) （仅当改了前端）重新构建并同步前端到包内：
         uv run python scripts/publish.py --rebuild-ui      # 跑 npm build + sync_ui_dist
     3) 上传（令牌存在环境变量，不外泄）：

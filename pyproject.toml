@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yao-api-plus"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python 版 Knife4j：自研前端的 API 文档服务层（挂载 + 文档密码 + 多服务聚合 + 调试），基于原 yao-api 演进的独立项目"
 readme = "README.md"
 requires-python = ">=3.9"

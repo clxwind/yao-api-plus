@@ -1,12 +1,12 @@
 # Changelog — yao-api-plus
 
-本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。yao-api-plus 建立独立的版本体系，首个版本为 **0.1.0**。
+本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。yao-api-plus 建立独立的版本体系，首个版本为 **0.2.0**。原 yao-api 的历史版本与 `v0.1.0` Tag 保留不变，以避免版本混淆。
 
 > **项目来源与归属**：yao-api-plus 基于开源项目 **yao-api**（MIT，Copyright (c) 2026 yao-api authors）的 `0.1.2` 版本演进而来。
 > 本文件上方各节记录 yao-api-plus 的变更（由 yao-api-plus 维护者完成）；文末「原项目 yao-api 历史记录」保留原项目的变更记录，其贡献归属于原作者，不作为 yao-api-plus 的原创内容。
 > 原 yao-api `0.1.1` 的变更未在本仓库记录。
 
-## [0.1.0] - 2026-12-15 首个独立版本（内部使用，未发布到 PyPI）
+## [0.2.0] - 2026-12-15 首个独立版本（内部使用，未发布到 PyPI）
 
 yao-api-plus 的首个独立版本：完成项目独立化（Python 包 `yao_api_plus`、CLI `yao-api-plus-serve`、发行名 `yao-api-plus`），
 并在原 yao-api 0.1.2 基础上完成以下增强与修复。前后端契约路径（`/docs/yao-api/`、`/yao-api/*.json`、`x-yao-api-order`）保持不变。
@@ -14,7 +14,7 @@ yao-api-plus 的首个独立版本：完成项目独立化（Python 包 `yao_api
 ### 项目独立化
 
 - Python 包目录 `yao_api` → `yao_api_plus`，CLI `yao-api-serve` → `yao-api-plus-serve`；不保留旧导入路径与旧命令的兼容别名。
-- 发行包名 `yao-api-plus`，版本体系从 `0.1.0` 重新开始；内置前端随包打入 `yao_api_plus/ui/dist`。
+- 发行包名 `yao-api-plus`，首个独立版本为 `0.2.0`；内置前端随包打入 `yao_api_plus/ui/dist`。
 - 保留 MIT 协议与原项目完整版权声明；README 说明项目来源与迁移方式；PyPI 自动发布保持禁用，本地发布脚本默认仅预演（上传需显式 `--yes`）。
 
 ### 文档展示

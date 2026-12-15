@@ -3,11 +3,11 @@
 PyPI 不允许上传重复版本号，因此每次发版前必须先 bump。
 
 用法：
-    uv run python scripts/bump_version.py patch          # 0.1.0 -> 0.1.1
-    uv run python scripts/bump_version.py minor          # 0.1.0 -> 0.2.0
-    uv run python scripts/bump_version.py major          # 0.1.0 -> 1.0.0
+    uv run python scripts/bump_version.py patch          # 0.2.0 -> 0.2.1
+    uv run python scripts/bump_version.py minor          # 0.2.0 -> 0.3.0
+    uv run python scripts/bump_version.py major          # 0.2.0 -> 1.0.0
     uv run python scripts/bump_version.py --set 0.2.3    # 直接指定
-    uv run python scripts/bump_version.py patch --tag    # bump 后打 git tag v0.1.1
+    uv run python scripts/bump_version.py patch --tag    # bump 后打 git tag v0.2.1
     uv run python scripts/bump_version.py patch --commit # bump 后 git commit
 
 注意：--tag / --commit 需本地有 git。仅打印新版本（不写文件）可用 --dry-run。

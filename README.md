@@ -6,7 +6,9 @@ yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体�
 > **项目来源**：yao-api-plus 基于开源项目 [yao-api](LICENSE)（MIT，Copyright (c) 2026 yao-api authors）0.1.2 版本演进而来的独立二次开发项目。
 > 原项目的版权声明与 MIT 协议完整保留；本仓库的增强与修复由 yao-api-plus 维护者完成，原项目历史贡献归属于原作者。
 >
-> **当前状态**：**内部使用版本 0.1.0，尚未发布到 PyPI**（未取得 PyPI 对应名称的发布资格），请通过本地 wheel 安装。
+> **当前状态**：**内部使用版本 0.2.0，尚未发布到 PyPI**（未取得 PyPI 对应名称的发布资格），请通过本地 wheel 安装。
+>
+> **版本说明**：原 yao-api 的历史版本与 `v0.1.0` Tag 保留不变；yao-api-plus 的独立版本从 `0.2.0` 开始。
 
 ## 特性
 
@@ -21,18 +23,18 @@ yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体�
 
 ## 安装（内部版本，通过本地 wheel）
 
-构建产物：`dist/yao_api_plus-0.1.0-py3-none-any.whl`（见「构建与打包」）。安装后**无需 Node.js / 前端源码 / 原仓库**，内置前端随包提供。
+构建产物：`dist/yao_api_plus-0.2.0-py3-none-any.whl`（见「构建与打包」）。安装后**无需 Node.js / 前端源码 / 原仓库**，内置前端随包提供。
 
 **uv 项目（添加为项目依赖，写入 `pyproject.toml`）：**
 
 ```bash
 # 在你的项目目录中（路径按实际位置调整；也可用 file:/// 绝对路径）
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.1.0-py3-none-any.whl"
+uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl"
 # 需要适配器时追加 extras：
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.1.0-py3-none-any.whl[flask,django]"
+uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl[flask,django]"
 
 # 或仅安装到当前虚拟环境（不改 pyproject）：
-uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.1.0-py3-none-any.whl"
+uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl"
 ```
 
 `uv add` 本地 wheel 会以 `yao-api-plus @ file:///...` 的直链形式写入依赖；若后续迁入私有索引，改为对应版本约束即可。
@@ -40,11 +42,11 @@ uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.1.0-py3-none-any.wh
 **pip：**
 
 ```bash
-pip install "dist/yao_api_plus-0.1.0-py3-none-any.whl"
-pip install "dist/yao_api_plus-0.1.0-py3-none-any.whl[flask,django]"
+pip install "dist/yao_api_plus-0.2.0-py3-none-any.whl"
+pip install "dist/yao_api_plus-0.2.0-py3-none-any.whl[flask,django]"
 ```
 
-验证：`python -c "import yao_api_plus; print(yao_api_plus.__version__)"` → `0.1.0`。
+验证：`python -c "import yao_api_plus; print(yao_api_plus.__version__)"` → `0.2.0`。
 
 可选功能依赖（按需安装）：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
 
