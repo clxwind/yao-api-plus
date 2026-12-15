@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "yao-api"
-version = "0.1.2"
-description = "Python 版 Knife4j：自研前端的 API 文档服务层（挂载 + 文档密码 + 多服务聚合）"
+name = "yao-api-plus"
+version = "0.1.0"
+description = "Python 版 Knife4j：自研前端的 API 文档服务层（挂载 + 文档密码 + 多服务聚合 + 调试），基于原 yao-api 演进的独立项目"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
 authors = [{ name = "yao-api authors" }]
-keywords = ["openapi", "swagger", "api-docs", "knife4j", "fastapi", "documentation"]
+keywords = ["openapi", "swagger", "api-docs", "knife4j", "fastapi", "documentation", "yao-api-plus"]
 dependencies = [
     "fastapi>=0.100",
     "starlette>=0.27",
@@ -26,17 +26,40 @@ django = ["django"]
 test = ["pytest", "httpx"]
 all = ["python-docx", "flask", "django", "uvicorn", "pytest"]
 
+[dependency-groups]
+test = [
+    "pytest",
+    "flask",
+    "django",
+]
+lint = [
+    "ruff",
+]
+build = [
+    "twine",
+]
+# 演示应用（example/）运行所需的额外依赖，不属于库的运行时依赖
+demo = [
+    "python-multipart",
+]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    { include-group = "build" },
+    { include-group = "demo" },
+]
+
 [project.scripts]
-yao-api-serve = "yao_api.cli:main"
+yao-api-plus-serve = "yao_api_plus.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["yao_api*"]
+include = ["yao_api_plus*"]
 
 [tool.setuptools]
 license-files = ["LICENSE"]
 
 [tool.setuptools.package-data]
-"yao_api.ui" = ["dist/**/*", "dist/*"]
+"yao_api_plus.ui" = ["dist/**/*", "dist/*"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["*.idea", "*.iml", ".idea/*"]
@@ -44,11 +67,13 @@ license-files = ["LICENSE"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# 允许测试导入仓库根目录下的 example/ 演示应用（uv run pytest 不自动把 cwd 加入 sys.path）
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 100
 target-version = "py39"
-src = ["yao_api", "tests"]
+src = ["yao_api_plus", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]

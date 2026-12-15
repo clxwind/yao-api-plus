@@ -15,7 +15,7 @@ env/
 # 前端构建中间产物（由 Docker 多阶段重新构建）
 frontend/dist/
 frontend/node_modules/
-yao_api/ui/dist/
+yao_api_plus/ui/dist/
 
 # 测试 / CI / 元数据
 .github/
@@ -28,5 +28,4 @@ tests/
 .vscode/
 Dockerfile
 .dockerignore
-README.md
 CHANGELOG.md

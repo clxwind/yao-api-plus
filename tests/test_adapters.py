@@ -7,15 +7,9 @@ Django：直接调用视图函数（构造 HttpRequest），避免搭建完整 U
 
 import base64
 import json
-import os
-import sys
+from pathlib import Path
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _p in (os.path.join(_ROOT, ".deps"), _ROOT):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
-DIST = None  # None → 自动使用包内置 yao_api/ui/dist（即便未自定义 build 也始终存在）
+DIST = None  # None → 自动使用包内置 yao_api_plus/ui/dist（即便未自定义 build 也始终存在）
 SPEC = {
     "openapi": "3.1.0",
     "info": {"title": "适配测试"},
@@ -32,7 +26,7 @@ def _basic(password: str, user: str = "admin") -> str:
 def test_flask_adapter():
     try:
         from flask import Flask
-        from yao_api import YaoFlask
+        from yao_api_plus import YaoFlask
     except ImportError:
         print("SKIP test_flask_adapter (flask not installed)")
         return
@@ -50,13 +44,16 @@ def test_flask_adapter():
     assert r.get_json()["paths"] == {"/x": {"get": {}}}
     # SPA 挂载
     assert c.get("/docs/yao-api/").status_code == 200
+    # 数据接口不缓存
+    r = c.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    assert r.headers.get("Cache-Control") == "no-store"
 
 
 def test_django_adapter_views():
     try:
         from django.conf import settings
         from django.http import HttpRequest
-        from yao_api import YaoDjango
+        from yao_api_plus import YaoDjango
     except ImportError:
         print("SKIP test_django_adapter_views (django not installed)")
         return
@@ -94,6 +91,34 @@ def test_django_adapter_views():
     req = HttpRequest()
     req.META = {}
     assert yao.ui_view(req, filename="").status_code == 200
+    assert yao.ui_view(req, filename="").headers.get("Cache-Control") == "no-store"
+    # 目录穿越：../ 与绝对路径均应 404（Django 适配器显式校验）
+    from django.http import Http404
+
+    outside = str(Path(__file__).resolve().parent.parent / "pyproject.toml")
+    for bad in ("../pyproject.toml", "..%2F..%2Fpyproject.toml", outside):
+        req = HttpRequest()
+        req.META = {}
+        try:
+            resp = yao.ui_view(req, filename=bad)
+            # 回退到 index.html 也只允许返回 dist 内文件：若返回 200，内容必须是 index.html
+            if resp.status_code == 200:
+                assert resp.getvalue().lstrip().startswith(b"<!doctype html"), bad
+        except Http404:
+            pass
+    # 数据接口不缓存
+    req = HttpRequest()
+    req.META = {"HTTP_AUTHORIZATION": _basic("yao123")}
+    assert yao.openapi_view(req).headers.get("Cache-Control") == "no-store"
+    # 限速：封禁期间正确凭证也 429
+    yao2 = YaoDjango(frontend_dist=DIST, spec=SPEC, auth_username="admin", doc_password="yao123", max_auth_failures=2)
+    req = HttpRequest()
+    req.META = {}
+    assert yao2.openapi_view(req).status_code == 401
+    assert yao2.openapi_view(req).status_code == 429  # 达到阈值后本次即封禁
+    req = HttpRequest()
+    req.META = {"HTTP_AUTHORIZATION": _basic("yao123")}
+    assert yao2.openapi_view(req).status_code == 429
 
     # urlpatterns 数量
     assert len(yao.urlpatterns) == 5

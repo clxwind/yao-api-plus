@@ -1,27 +1,22 @@
-"""yao-api 核心模块单测（auth / spec / aggregate / config）。
+"""yao-api-plus 核心模块单测（auth / spec / aggregate / config）。
 
-不依赖 Flask/Django/FastAPI，纯函数级测试，可在任意 venv 直接 `python tests/test_units.py` 运行。
+不依赖 Flask/Django/FastAPI，纯函数级测试，可 `uv run pytest` 或 `uv run python tests/test_units.py` 运行。
 
 覆盖：
 - auth：成对鉴权语义、恒定时间比较、错误用户/密码/缺头均拒、公开（空密码）放行
-- spec：剥离内部 /yao-api/* 路由、3.1 可空类型归一、nullable 清除
+- spec：剥离内部 /yao-api/* 路由；Schema 保真（3.1 type 数组 / 3.0 nullable / 组合关键字 / 约束原样保留，不改写入参）
 - aggregate：merge_specs 合并 paths/components/tags、tag 去重、错误服务保留 tag；fetch_remote_specs 容错
 - config：仅下发布尔标记、绝不出现明文密码、自定义文档 id 兜底
 """
 
 import base64
-import os
+import copy
 import sys
 
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _p in (os.path.join(_ROOT, ".deps"), _ROOT):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
-from yao_api import auth as auth_mod
-from yao_api import aggregate as agg_mod
-from yao_api import config as cfg_mod
-from yao_api import spec as spec_mod
+from yao_api_plus import aggregate as agg_mod
+from yao_api_plus import auth as auth_mod
+from yao_api_plus import config as cfg_mod
+from yao_api_plus import spec as spec_mod
 
 
 # ---------------------------------------------------------------------- #
@@ -89,7 +84,8 @@ def test_normalize_strips_internal_routes():
     assert "/yao-api/auth.json" in spec["paths"]
 
 
-def test_normalize_collapses_nullable_type():
+def test_normalize_preserves_31_type_array_and_nullable():
+    """3.1 的 type 数组可空写法必须原样保留，不得折叠为非空类型。"""
     spec = {
         "openapi": "3.1.0",
         "info": {"title": "T"},
@@ -104,6 +100,7 @@ def test_normalize_collapses_nullable_type():
                                     "schema": {
                                         "type": ["string", "null"],
                                         "nullable": True,
+                                        "description": "可空字符串",
                                     }
                                 }
                             },
@@ -115,8 +112,69 @@ def test_normalize_collapses_nullable_type():
     }
     out = spec_mod.normalize_openapi(spec)
     schema = out["paths"]["/x"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-    assert schema["type"] == "string"
-    assert "nullable" not in schema
+    # 保真：type 数组与 nullable 均不被改写 / 删除
+    assert schema["type"] == ["string", "null"]
+    assert schema["nullable"] is True
+    assert schema["description"] == "可空字符串"
+    # 返回的是深拷贝副本，不是入参本身
+    assert out is not spec
+    assert spec["paths"]["/x"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "type": ["string", "null"],
+        "nullable": True,
+        "description": "可空字符串",
+    }
+
+
+def test_normalize_preserves_30_nullable_and_combinators():
+    """3.0 nullable、anyOf/oneOf/allOf、约束、enum/const/default:null 均须原样保留。"""
+    schema = {
+        "type": "object",
+        "properties": {
+            "legacy": {"type": "string", "nullable": True, "default": None},
+            "combo": {
+                "oneOf": [
+                    {"type": "string", "minLength": 1, "pattern": "^[a-z]+$"},
+                    {"type": "integer", "minimum": 0, "exclusiveMaximum": 100},
+                ]
+            },
+            "merged": {
+                "allOf": [
+                    {"$ref": "#/components/schemas/Base"},
+                    {"type": "object", "properties": {"extra": {"const": "fixed"}}},
+                ]
+            },
+            "maybe": {"anyOf": [{"type": "boolean"}, {"type": "null"}], "enum": [True, None]},
+        },
+        "required": ["legacy", "combo"],
+        "additionalProperties": False,
+        "minProperties": 1,
+    }
+    spec = {"openapi": "3.0.3", "info": {"title": "T"}, "paths": {}, "components": {"schemas": {"S": schema}}}
+    out = spec_mod.normalize_openapi(spec)
+    # 深度对比：components 完全一致
+    assert out["components"] == spec["components"]
+    assert out["components"]["schemas"]["S"]["properties"]["legacy"]["nullable"] is True
+    assert "default" in out["components"]["schemas"]["S"]["properties"]["legacy"]
+    assert out["components"]["schemas"]["S"]["properties"]["legacy"]["default"] is None
+    assert out["components"]["schemas"]["S"]["properties"]["merged"]["allOf"][1]["properties"]["extra"] == {
+        "const": "fixed"
+    }
+    # 无 type 的 schema 不会被凭空加上 type
+    assert "type" not in out["components"]["schemas"]["S"]["properties"]["combo"]
+
+
+def test_normalize_does_not_mutate_input_nested():
+    """normalize 不得修改入参任何层级（深拷贝保护）。"""
+    spec = {
+        "openapi": "3.1.0",
+        "info": {"title": "T"},
+        "paths": {"/yao-api/x": {"get": {}}, "/real": {"post": {"requestBody": {"content": {}}}}},
+    }
+    snapshot = copy.deepcopy(spec)
+    out = spec_mod.normalize_openapi(spec)
+    assert spec == snapshot
+    out["paths"]["/real"]["post"]["requestBody"]["content"]["application/json"] = {}
+    assert spec == snapshot
 
 
 # ---------------------------------------------------------------------- #
@@ -291,7 +349,7 @@ def test_security_apply_to_sets_headers():
             self.d.setdefault(k, v)
 
     h = _H()
-    cfg_mod_security = __import__("yao_api.security", fromlist=["apply_to"])
+    cfg_mod_security = __import__("yao_api_plus.security", fromlist=["apply_to"])
     cfg_mod_security.apply_to(h)
     assert h.d.get("X-Content-Type-Options") == "nosniff"
     assert "Content-Security-Policy" in h.d
@@ -299,7 +357,7 @@ def test_security_apply_to_sets_headers():
 
 
 def test_parse_aggregation():
-    from yao_api import cli as cli_mod
+    from yao_api_plus import cli as cli_mod
 
     assert cli_mod.parse_aggregation(None) is None
     assert cli_mod.parse_aggregation([]) is None
@@ -311,6 +369,32 @@ def test_parse_aggregation():
     # 多条
     out3 = cli_mod.parse_aggregation(["A=http://a", "B=http://b"])
     assert len(out3) == 2
+
+
+def test_import_app_resolves_module_from_cwd(tmp_path=None, monkeypatch=None):
+    """yao-api-plus-serve 与 uvicorn 一致：'module:attr' 可引用当前工作目录下的应用模块。"""
+    import os
+    import tempfile
+
+    from yao_api_plus import cli as cli_mod
+
+    workdir = str(tmp_path) if tmp_path else tempfile.mkdtemp()
+    with open(os.path.join(workdir, "yao_cli_demo_app.py"), "w", encoding="utf-8") as f:
+        f.write("app = {'name': 'demo'}\n")
+    old_cwd = os.getcwd()
+    os.chdir(workdir)
+    try:
+        app = cli_mod._import_app("yao_cli_demo_app:app")
+        assert app == {"name": "demo"}
+        # 错误形态：模块不存在 → SystemExit
+        try:
+            cli_mod._import_app("no_such_module_xyz:app")
+        except SystemExit as e:
+            assert "无法导入模块" in str(e)
+        else:
+            raise AssertionError("应因模块不存在而 SystemExit")
+    finally:
+        os.chdir(old_cwd)
 
 
 if __name__ == "__main__":

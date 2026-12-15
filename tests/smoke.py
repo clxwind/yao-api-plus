@@ -1,8 +1,7 @@
-"""yao-api 服务层端到端冒烟测试。
+"""yao-api-plus 服务层端到端冒烟测试。
 
 运行：
-    cd /e/workspace/yao-api
-    PYTHONPATH=.deps:. python tests/smoke.py
+    uv run python tests/smoke.py
 
 覆盖：
 - SPA 挂载（/docs/yao-api/ 返回 200）
@@ -13,21 +12,12 @@
 """
 
 import base64
-import os
 import sys
-
-# 把本地依赖目录 (.deps，由 pip --target 生成) 注入 sys.path
-# （managed python 会剥离 PYTHONPATH，故在脚本内注入）
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _p in (os.path.join(_ROOT, ".deps"), _ROOT):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
-from yao_api import YaoAPI
-from yao_api.aggregate import merge_specs
+from yao_api_plus import YaoAPI
+from yao_api_plus.aggregate import merge_specs
 
 
 def _make_app(doc_password=None, doc_username=None, frontend_dist=None, aggregation=None, max_auth_failures=50):
@@ -90,6 +80,26 @@ def test_auth_rate_limit_returns_429():
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
 
 
+def test_auth_rate_limit_blocks_even_with_correct_credentials():
+    """达到阈值后下一次请求即 429，且封禁期间即使凭证正确也必须 429（先判封禁再校验，防爆破）。"""
+    client = TestClient(_make_app(doc_username="admin", doc_password="yao123", max_auth_failures=2))
+    assert client.get("/yao-api/openapi.json").status_code == 401
+    assert client.get("/yao-api/openapi.json").status_code == 429  # 第二次失败达到阈值，本次即封禁
+    # 正确凭证也应被拒绝
+    r = client.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    assert r.status_code == 429
+    assert r.headers.get("Retry-After") == "60"
+
+
+def test_data_endpoints_are_not_cacheable():
+    """受保护的数据接口返回 Cache-Control: no-store，避免鉴权撤销后从浏览器缓存读取。"""
+    client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
+    for path in ("/yao-api/openapi.json", "/yao-api/config.json"):
+        r = client.get(path, headers={"Authorization": _basic("yao123")})
+        assert r.status_code == 200
+        assert r.headers.get("Cache-Control") == "no-store"
+
+
 def test_spa_security_headers():
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
     r = client.get("/docs/yao-api/")
@@ -138,7 +148,7 @@ def test_merge_specs():
 
 
 def test_internal_routes_filtered_out():
-    # yao-api 自身路由（/yao-api/auth.json 等）不应进入面向用户的 spec
+    # yao-api-plus 自身路由（/yao-api/auth.json 等）不应进入面向用户的 spec
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
     r = client.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200

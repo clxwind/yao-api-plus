@@ -6,7 +6,7 @@ __pycache__/
 build/
 dist/
 # 包内置前端必须提交（pip install 即用）；通用 dist/ 会误伤，这里显式排除
-!yao_api/ui/dist/
+!yao_api_plus/ui/dist/
 
 # 依赖（本地安装目录，由 pip --target 生成）
 .deps/

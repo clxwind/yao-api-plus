@@ -1,14 +1,14 @@
-"""自增 yao-api 版本号，并同步 pyproject.toml 与 yao_api/__init__.py。
+"""自增 yao-api-plus 版本号，并同步 pyproject.toml 与 yao_api_plus/__init__.py。
 
 PyPI 不允许上传重复版本号，因此每次发版前必须先 bump。
 
 用法：
-    python scripts/bump_version.py patch          # 0.1.0 -> 0.1.1
-    python scripts/bump_version.py minor          # 0.1.0 -> 0.2.0
-    python scripts/bump_version.py major          # 0.1.0 -> 1.0.0
-    python scripts/bump_version.py --set 0.2.3    # 直接指定
-    python scripts/bump_version.py patch --tag    # bump 后打 git tag v0.1.1
-    python scripts/bump_version.py patch --commit # bump 后 git commit
+    uv run python scripts/bump_version.py patch          # 0.1.0 -> 0.1.1
+    uv run python scripts/bump_version.py minor          # 0.1.0 -> 0.2.0
+    uv run python scripts/bump_version.py major          # 0.1.0 -> 1.0.0
+    uv run python scripts/bump_version.py --set 0.2.3    # 直接指定
+    uv run python scripts/bump_version.py patch --tag    # bump 后打 git tag v0.1.1
+    uv run python scripts/bump_version.py patch --commit # bump 后 git commit
 
 注意：--tag / --commit 需本地有 git。仅打印新版本（不写文件）可用 --dry-run。
 """
@@ -18,12 +18,13 @@ import argparse
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
-INIT = ROOT / "yao_api" / "__init__.py"
+INIT = ROOT / "yao_api_plus" / "__init__.py"
 
 
 def _current() -> str:
@@ -62,7 +63,7 @@ def _write(new_v: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="自增 yao-api 版本号")
+    ap = argparse.ArgumentParser(description="自增 yao-api-plus 版本号")
     grp = ap.add_mutually_exclusive_group(required=True)
     grp.add_argument("part", nargs="?", choices=["major", "minor", "patch"], help="自增级别")
     grp.add_argument("--set", dest="explicit", help="直接指定版本号 X.Y.Z")
