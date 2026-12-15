@@ -61,33 +61,58 @@ const groupRows = computed(() =>
   doc.groups.map((g) => ({ name: g.name, count: g.endpoints.length }))
 )
 
+/** 元数据片段：text 以插值渲染；link 仅允许 http(s) / mailto，防止 javascript: 等协议注入 */
+interface MetaPart {
+  text: string
+  href?: string
+}
 interface MetaRow {
   label: string
-  value: string
+  parts: MetaPart[]
+}
+
+function safeHref(raw: string | undefined, kind: 'url' | 'email'): string | undefined {
+  if (!raw) return undefined
+  if (kind === 'email') {
+    // 仅接受形如 local@domain 的邮箱；其他内容（含 javascript: 等）降级为纯文本
+    const addr = raw.replace(/^mailto:/i, '')
+    return /^[^\s@<>:"']+@[^\s@<>:"']+\.[^\s@<>:"']+$/.test(addr) ? `mailto:${addr}` : undefined
+  }
+  // 仅放行绝对 http(s) URL；其他协议（javascript:、data:、vbscript: 等）一律降级为纯文本
+  try {
+    const u = new URL(raw)
+    if (u.protocol === 'http:' || u.protocol === 'https:') return raw
+  } catch {
+    /* 非合法 URL */
+  }
+  return undefined
 }
 
 const metadataRows = computed<MetaRow[]>(() => {
   const rows: MetaRow[] = []
   const c = info.value?.contact
   if (c && (c.name || c.email || c.url)) {
-    const parts = [
-      c.name,
-      c.email ? `<a href="mailto:${c.email}">${c.email}</a>` : '',
-      c.url ? `<a href="${c.url}" target="_blank" rel="noopener">${c.url}</a>` : ''
-    ].filter(Boolean)
-    rows.push({ label: '作者 / 联系', value: parts.join(' · ') })
+    const parts: MetaPart[] = []
+    if (c.name) parts.push({ text: c.name })
+    if (c.email) {
+      const href = safeHref(c.email, 'email')
+      parts.push(href ? { text: c.email, href } : { text: c.email })
+    }
+    if (c.url) {
+      const href = safeHref(c.url, 'url')
+      parts.push(href ? { text: c.url, href } : { text: c.url })
+    }
+    rows.push({ label: '作者 / 联系', parts })
   }
   const l = info.value?.license
   if (l && l.name) {
-    const text = l.url ? `<a href="${l.url}" target="_blank" rel="noopener">${l.name}</a>` : l.name
-    rows.push({ label: '许可证', value: text })
+    const href = safeHref(l.url, 'url')
+    rows.push({ label: '许可证', parts: [href ? { text: l.name, href } : { text: l.name }] })
   }
   const tos = info.value?.termsOfService
   if (tos) {
-    rows.push({
-      label: 'API 服务条款',
-      value: `<a href="${tos}" target="_blank" rel="noopener">${tos}</a>`
-    })
+    const href = safeHref(tos, 'url')
+    rows.push({ label: 'API 服务条款', parts: [href ? { text: tos, href } : { text: tos }] })
   }
   return rows
 })
@@ -143,7 +168,13 @@ const metadataRows = computed<MetaRow[]>(() => {
       <div v-if="metadataRows.length" class="meta-list">
         <div v-for="row in metadataRows" :key="row.label" class="meta-row">
           <span class="meta-label">{{ row.label }}</span>
-          <span class="meta-value" v-html="row.value" />
+          <span class="meta-value">
+            <template v-for="(part, i) in row.parts" :key="i">
+              <span v-if="i > 0" class="meta-sep"> · </span>
+              <a v-if="part.href" :href="part.href" target="_blank" rel="noopener noreferrer">{{ part.text }}</a>
+              <template v-else>{{ part.text }}</template>
+            </template>
+          </span>
         </div>
       </div>
     </el-card>

@@ -53,16 +53,21 @@ const expandedKeys = computed<string[]>(() =>
 
 function onNodeClick(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup) store.toggleGroup(n.label)
-  else if (n.endpointId) store.openEndpoint(n.endpointId)
+  // 分组的展开/收起由 el-tree 的 expand-on-click-node 原生处理（点击标题或箭头均可），
+  // 这里只负责接口节点：打开或切换对应接口标签页
+  if (n.isEndpoint && n.endpointId) store.openEndpoint(n.endpointId)
 }
 function onExpand(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup) store.toggleGroup(n.label)
+  if (n.isGroup && !store.isSearching && !store.expandedTags.has(n.label)) {
+    store.toggleGroup(n.label)
+  }
 }
 function onCollapse(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup) store.toggleGroup(n.label)
+  if (n.isGroup && !store.isSearching && store.expandedTags.has(n.label)) {
+    store.toggleGroup(n.label)
+  }
 }
 </script>
 
@@ -105,10 +110,10 @@ function onCollapse(data: any): void {
       class="ep-tree"
       :data="treeData"
       node-key="key"
-      :expand-on-click-node="false"
+      :expand-on-click-node="true"
       :highlight-current="true"
       :current-node-key="store.activeEndpoint?.id"
-      :expanded-keys="expandedKeys"
+      :default-expanded-keys="expandedKeys"
       @node-click="onNodeClick"
       @node-expand="onExpand"
       @node-collapse="onCollapse"

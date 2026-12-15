@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import axios from 'axios'
 import type { UploadFile } from 'element-plus'
 import { Delete } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import MethodBadge from './MethodBadge.vue'
-import { sendRequest, mockResponse, buildTryUrl, type TryResponse } from '@/api/request'
+import { sendRequest, mockResponse, buildTryUrl, mergeHeaders, type TryResponse } from '@/api/request'
 import { isRef, generateExample } from '@/utils/schema'
-import type {
-  Endpoint,
-  ParameterObject,
-  RequestBodyObject,
-  ResponseObject,
-  SchemaObject
-} from '@/types/openapi'
+import {
+  buildFieldNode,
+  fieldConstraintItems,
+  fieldDefaultText,
+  fieldTypeLabel,
+  isFileField,
+  resolveOperationParameters,
+  resolveRequestBody
+} from '@/utils/schema-parse'
+import type { FieldNode, ResolvedParameter } from '@/utils/schema-parse'
+import type { Endpoint, ParameterLocation, SchemaObject } from '@/types/openapi'
 
 const props = defineProps<{ endpoint: Endpoint }>()
 const doc = useDocStore()
@@ -21,18 +26,144 @@ const globalParams = useGlobalParamsStore()
 
 type BodyMode = 'none' | 'form-data' | 'x-www-form-urlencoded' | 'raw' | 'binary'
 type RawType = 'text' | 'javascript' | 'json' | 'html' | 'xml'
+type ControlKind = 'text' | 'boolean' | 'enum'
 
-// ---- 表单状态 ----
+// ---------------------------------------------------------------------------
+// 参数模型：统一经解析层获取（PathItem + Operation 合并、$ref 解析）
+// 初始化原则：**所有非 JSON 请求体参数默认留空**；OpenAPI default / example / 自动生成示例
+// 仅作为辅助信息（placeholder / 说明行）展示，不作为实际输入值。
+// ---------------------------------------------------------------------------
+interface ParamRow {
+  key: string
+  param: ResolvedParameter
+  node: FieldNode
+  kind: ControlKind
+  enumValues: string[]
+  placeholder: string
+  hint: string
+  /** 该 Header 在全局参数中已配置（局部留空即继承） */
+  inheritsGlobal: boolean
+}
+
+/** 敏感 Header：继承提示中不展示全局凭证值 */
+const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|x-api-key|api-key|api_key|token|x-auth-token|x-access-token|cookie|set-cookie)$/i
+
+function maskValue(v: string): string {
+  if (!v) return ''
+  if (v.length <= 8) return '••••'
+  return `${v.slice(0, 4)}••••${v.slice(-2)}`
+}
+
+function controlKindOf(node: FieldNode, enumValues: string[]): ControlKind {
+  if (enumValues.length) return 'enum'
+  if (node.typeText === 'boolean') return 'boolean'
+  return 'text'
+}
+
+function buildRow(p: ResolvedParameter, globalHeaderNames: Set<string>): ParamRow {
+  const node = p.unresolvable
+    ? buildFieldNode({ $ref: p.ref ?? '#' }, doc.spec, p.name, `param:${p.key}`, undefined)
+    : buildFieldNode(p.schema ?? true, doc.spec, p.name, `param:${p.key}`, p.required)
+  const enumRaw = (p.unresolvable ? undefined : node.enumValues) ?? []
+  const enumValues = enumRaw.map((v) => (v === null ? 'null' : String(v)))
+  const kind = controlKindOf(node, enumValues)
+  const typeLabel = p.unresolvable ? '未知类型' : fieldTypeLabel(node)
+  const defaultText = fieldDefaultText(node)
+  const hintParts = [typeLabel]
+  if (kind === 'enum' && enumValues.length) hintParts.push(`可选：${enumValues.join(' | ')}`)
+  if (defaultText) hintParts.push(`默认 ${defaultText}`)
+  hintParts.push(...fieldConstraintItems(node).filter((c) => !c.label.startsWith('枚举')).map((c) => c.label))
+  if (p.required) hintParts.push('必填')
+  const sensitive = p.in === 'header' && SENSITIVE_HEADER_RE.test(p.name)
+  const inheritsGlobal = p.in === 'header' && globalHeaderNames.has(p.name.toLowerCase())
+  let placeholder: string
+  if (sensitive) placeholder = '未填写'
+  else if (p.description) placeholder = p.description
+  else if (kind === 'enum') placeholder = '请选择（可不填）'
+  else if (kind === 'boolean') placeholder = '未填写（可选 true / false）'
+  else placeholder = `请输入 ${typeLabel}`
+  return {
+    key: p.key,
+    param: p,
+    node,
+    kind,
+    enumValues,
+    placeholder,
+    hint: hintParts.filter(Boolean).join(' · '),
+    inheritsGlobal
+  }
+}
+
+const allParams = computed(() =>
+  resolveOperationParameters(doc.spec?.paths?.[props.endpoint.path], props.endpoint.operation, doc.spec)
+)
+
+/** 全局 Header 名称（小写），用于标记「已在全局设置」 */
+const globalHeaderNameSet = computed(() => new Set(globalParams.headers.map((g) => g.name.toLowerCase())))
+
+const rowsOf = (loc: ParameterLocation) =>
+  computed<ParamRow[]>(() => allParams.value.filter((p) => p.in === loc).map((p) => buildRow(p, globalHeaderNameSet.value)))
+const pathRows = rowsOf('path')
+const queryRows = rowsOf('query')
+const headerRows = rowsOf('header')
+const cookieRows = rowsOf('cookie')
+
+// ---- 全局参数（独立存储；发送时动态合并，不复制到局部输入框） ----
+interface GlobalRow {
+  name: string
+  value: string
+  displayValue: string
+  sensitive: boolean
+  description?: string
+}
+function toGlobalRow(g: { name: string; value: string }, sensitive: boolean): GlobalRow {
+  return { name: g.name, value: g.value, displayValue: maskValue(g.value), sensitive }
+}
+/** 接口未声明、仅来自全局配置的 Header（大小写不敏感去重） */
+const globalOnlyHeaderRows = computed<GlobalRow[]>(() => {
+  const opNames = new Set(headerRows.value.map((r) => r.param.name.toLowerCase()))
+  return globalParams.headers
+    .filter((g) => !opNames.has(g.name.toLowerCase()))
+    .map((g) => toGlobalRow(g, SENSITIVE_HEADER_RE.test(g.name)))
+})
+/** 接口未声明、仅来自全局配置的 Query 参数 */
+const globalOnlyQueryRows = computed<GlobalRow[]>(() => {
+  const opNames = new Set(queryRows.value.map((r) => r.param.name))
+  return globalParams.queries.filter((g) => !opNames.has(g.name)).map((g) => toGlobalRow(g, false))
+})
+/** 每个 Header 行对应的全局值（用于继承提示；敏感 Header 仅显示掩码） */
+function globalValueFor(name: string): GlobalRow | undefined {
+  const g = globalParams.headers.find((x) => x.name.toLowerCase() === name.toLowerCase())
+  return g ? toGlobalRow(g, SENSITIVE_HEADER_RE.test(g.name)) : undefined
+}
+
+// ---- 表单状态（局部输入；留空 = 未填写） ----
 const baseUrl = ref('')
 const requestPath = ref('')
 const useMock = ref(true)
 const sending = ref(false)
 const response = ref<TryResponse | null>(null)
 const error = ref<string | null>(null)
+const warning = ref<string | null>(null)
 
 const pathValues = reactive<Record<string, string>>({})
 const queryValues = reactive<Record<string, string>>({})
 const headerValues = reactive<Record<string, string>>({})
+const cookieValues = reactive<Record<string, string>>({})
+/** 全局 Header 的局部覆盖值（按全局 Header 名称） */
+const globalHeaderOverrides = reactive<Record<string, string>>({})
+/** 全局 Query 的局部覆盖值 */
+const globalQueryOverrides = reactive<Record<string, string>>({})
+
+/** 是否「已填写」：仅空字符串视为未填写；0、false、null 等字符串均为有效输入 */
+function isSet(v: string | undefined): boolean {
+  return v !== undefined && v !== ''
+}
+
+// 异步请求防串扰与卸载中止控制
+let requestSeq = 0
+let activeController: AbortController | null = null
+let isUnmounted = false
 
 // 请求体相关
 const bodyMode = ref<BodyMode>('none')
@@ -41,51 +172,19 @@ const bodyText = ref('')
 interface FormItem {
   key: string
   value: string
+  /** 由 schema 声明的文件字段 */
+  isFile: boolean
+  file: File | null
+  /** schema 声明的字段说明 */
+  description?: string
 }
 const formItems = reactive<FormItem[]>([])
 const binaryFile = ref<File | null>(null)
 
-// ---- 派生：参数分组 ----
-const opParams = computed(() =>
-  (props.endpoint.operation.parameters ?? []).filter(
-    (p): p is ParameterObject => !isRef(p)
-  )
-)
-const pathParams = computed(() => opParams.value.filter((p) => p.in === 'path'))
-const queryParams = computed(() => opParams.value.filter((p) => p.in === 'query'))
-const opHeaderParams = computed(() => opParams.value.filter((p) => p.in === 'header'))
-const globalHeaderParams = computed(() => globalParams.headers)
-const globalQueryParams = computed(() => globalParams.queries)
-
-// 去重：接口自身已声明的参数，同名全局参数不再显示（HTTP header 名大小写不敏感）
-const opHeaderParamNames = computed(() => new Set(opHeaderParams.value.map((p) => p.name.toLowerCase())))
-const opQueryParamNames = computed(() => new Set(queryParams.value.map((p) => p.name)))
-const effectiveGlobalHeaderParams = computed(() =>
-  globalHeaderParams.value.filter((g) => !opHeaderParamNames.value.has(g.name.toLowerCase()))
-)
-const effectiveGlobalQueryParams = computed(() =>
-  globalQueryParams.value.filter((g) => !opQueryParamNames.value.has(g.name))
-)
-const effectiveQueryParams = computed(() => [...queryParams.value, ...effectiveGlobalQueryParams.value])
-
-// 参数/请求体标签页：路径/请求头/查询参数/请求体 改为可切换标签
-const paramTab = ref('')
-const availableParamTabs = computed(() => {
-  const tabs: string[] = []
-  if (pathParams.value.length) tabs.push('path')
-  if (opHeaderParams.value.length || effectiveGlobalHeaderParams.value.length) tabs.push('header')
-  if (queryParams.value.length || effectiveGlobalQueryParams.value.length) tabs.push('query')
-  if (hasBody.value) tabs.push('body')
-  return tabs
-})
-
-// ---- 派生：请求体 content-type 与 schema ----
-const requestBody = computed<RequestBodyObject | null>(() => {
-  const rb = props.endpoint.operation.requestBody
-  if (!rb || isRef(rb)) return null
-  return rb as RequestBodyObject
-})
-const contentTypes = computed(() => Object.keys(requestBody.value?.content ?? {}))
+// ---- 请求体 content-type 与 schema（经统一解析层，支持 RequestBody 对象 $ref） ----
+const resolvedBody = computed(() => resolveRequestBody(props.endpoint.operation.requestBody, doc.spec))
+const requestBody = computed(() => resolvedBody.value?.body ?? null)
+const contentTypes = computed(() => (requestBody.value ? Object.keys(requestBody.value.content ?? {}) : []))
 const hasBody = computed(() => contentTypes.value.length > 0)
 
 function detectMode(ct: string): { mode: BodyMode; rawType: RawType } {
@@ -96,13 +195,7 @@ function detectMode(ct: string): { mode: BodyMode; rawType: RawType } {
   if (ct === 'text/html' || ct === 'application/html') return { mode: 'raw', rawType: 'html' }
   if (ct === 'application/javascript') return { mode: 'raw', rawType: 'javascript' }
   if (ct.startsWith('text/')) return { mode: 'raw', rawType: 'text' }
-  if (
-    ct === 'application/octet-stream' ||
-    ct === '*/*' ||
-    ct.startsWith('image/') ||
-    ct.startsWith('video/') ||
-    ct.startsWith('audio/')
-  ) {
+  if (ct === 'application/octet-stream' || ct === '*/*' || ct.startsWith('image/') || ct.startsWith('video/') || ct.startsWith('audio/')) {
     return { mode: 'binary', rawType: 'json' }
   }
   return { mode: 'raw', rawType: 'text' }
@@ -137,10 +230,17 @@ const selectedContentType = computed(() => {
 const currentMedia = computed(() => {
   const content = requestBody.value?.content
   if (!content) return null
-  // 优先取当前选中的 content-type，未声明则回退到 spec 第一个
   return content[selectedContentType.value] ?? content[contentTypes.value[0] ?? '']
 })
-const bodySchema = computed(() => currentMedia.value?.schema ?? null)
+const bodyField = computed<FieldNode | null>(() => {
+  const media = currentMedia.value
+  if (!media || media.schema === undefined) return null
+  return buildFieldNode(media.schema as SchemaObject, doc.spec, '(root)', '$', undefined)
+})
+const bodySchema = computed<SchemaObject | null>(() => {
+  const s = bodyField.value?.schema
+  return s && typeof s === 'object' ? (s as SchemaObject) : null
+})
 const isRawJson = computed(() => rawType.value === 'json')
 
 // ---- 派生：响应示例（取首个 2xx/3xx，否则首个）----
@@ -153,23 +253,45 @@ const successKey = computed(() => {
 const responseSchema = computed(() => {
   const r = responses.value[successKey.value]
   if (!r || isRef(r)) return null
-  const media = (r as ResponseObject).content?.['application/json']
+  const media = (r as { content?: Record<string, { schema?: unknown }> }).content?.['application/json']
   return media ? media.schema : null
 })
 const mockStatus = computed(() => Number(successKey.value) || 200)
 
-// ---- 预览最终 URL ----
+// ---- 发送参数：仅收集已填写项 ----
+function pickSet(store: Record<string, string>, rows: ParamRow[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const r of rows) {
+    const v = store[r.param.name]
+    if (isSet(v)) out[r.param.name] = v
+  }
+  return out
+}
+
+/** 全局 Query：局部覆盖非空 → 覆盖；否则继承全局值 */
+function mergeGlobalQuery(local: Record<string, string>): Record<string, string> {
+  const out = { ...local }
+  for (const g of globalOnlyQueryRows.value) {
+    if (isSet(local[g.name])) continue
+    if (isSet(globalQueryOverrides[g.name])) out[g.name] = globalQueryOverrides[g.name]
+    else if (isSet(g.value)) out[g.name] = g.value
+  }
+  return out
+}
+
+// ---- 预览最终 URL（与实际发送使用同一套收集逻辑） ----
 const effectiveRequestPath = computed(() => {
   const p = requestPath.value.trim()
   return p.startsWith('/') ? p : `/${p}`
 })
+const previewQuery = computed(() => mergeGlobalQuery(pickSet(queryValues, queryRows.value)))
 const resolvedUrl = computed(() =>
   buildTryUrl({
     method: props.endpoint.method,
     baseUrl: baseUrl.value,
     path: effectiveRequestPath.value,
-    pathParams: pickFilled(pathValues, pathParams.value),
-    queryParams: pickFilled(queryValues, effectiveQueryParams.value),
+    pathParams: pickSet(pathValues, pathRows.value),
+    queryParams: previewQuery.value,
     headers: {},
     body: undefined
   })
@@ -186,84 +308,120 @@ const responseBodyText = computed(() => {
   }
 })
 
-function defaultFor(p: ParameterObject): string {
-  if (p.example !== undefined) return String(p.example)
-  const ex = generateExample(p.schema, doc.spec)
-  return ex == null ? '' : String(ex)
-}
-
-function schemaToFormItems(schema: SchemaObject | null): FormItem[] {
-  if (!schema || isRef(schema)) return [{ key: '', value: '' }]
-  const ex = generateExample(schema, doc.spec)
-  if (ex && typeof ex === 'object' && !Array.isArray(ex)) {
-    return Object.entries(ex).map(([k, v]) => ({ key: k, value: String(v) }))
+/**
+ * 跨域凭证提示：Base URL 可自由编辑，若目标与文档不同源，全局/局部认证 Header 将发送给其他域。
+ * 浏览器通常会因 CORS 拦截响应，但请求（含凭证）仍可能已到达目标服务，需明确提示。
+ */
+const crossOriginWarning = computed<string | null>(() => {
+  const url = resolvedUrl.value
+  if (!url || typeof location === 'undefined') return null
+  try {
+    const target = new URL(url)
+    if (target.origin !== location.origin) {
+      return `目标服务 ${target.origin} 与文档站点不同源：请求将携带已填写的 Header 与全局认证参数发送到该域，请确认目标可信。`
+    }
+  } catch {
+    /* 非法 URL 不提示 */
   }
-  return [{ key: '', value: '' }]
+  return null
+})
+
+// ---- 请求体初始化 ----
+function schemaToFormItems(schema: SchemaObject | null): FormItem[] {
+  // 仅预填 schema 声明的字段名与说明，值一律留空（文件字段不选择文件）
+  const props_ = schema?.properties
+  if (!props_) return [{ key: '', value: '', isFile: false, file: null }]
+  return Object.entries(props_).map(([k, v]) => {
+    const field = buildFieldNode(v as SchemaObject, doc.spec, k, `$form.${k}`, undefined)
+    return { key: k, value: '', isFile: isFileField(field), file: null, description: field.description }
+  })
 }
 
-function resetBodyContent(): void {
+function clearRecord(obj: Record<string, string>): void {
+  for (const key of Object.keys(obj)) delete obj[key]
+}
+
+function isFormItemsEmpty(): boolean {
+  return formItems.length === 0 || (formItems.length === 1 && !formItems[0].key && !formItems[0].value)
+}
+
+function initBodyContent(): void {
   binaryFile.value = null
-  formItems.splice(0, formItems.length, ...schemaToFormItems(bodySchema.value as SchemaObject | null))
-  const ex = generateExample(bodySchema.value, doc.spec)
-  bodyText.value = bodyMode.value === 'raw' && ex != null ? JSON.stringify(ex, null, 2) : ''
+  formItems.splice(0, formItems.length, ...schemaToFormItems(bodySchema.value))
+  // 仅 JSON 请求体保留自动生成示例；text / xml / html / javascript 等文本请求体默认留空
+  const ex = bodyMode.value === 'raw' && isRawJson.value ? generateExample(bodyField.value?.raw as SchemaObject, doc.spec) : null
+  bodyText.value = ex != null ? JSON.stringify(ex, null, 2) : ''
 }
 
 function resetForm(): void {
+  activeController?.abort()
+  activeController = null
+  requestSeq++
+  sending.value = false
   response.value = null
   error.value = null
+  warning.value = null
   const servers = doc.spec?.servers
-  baseUrl.value =
-    servers && servers.length
-      ? servers[0].url
-      : typeof location !== 'undefined'
-        ? location.origin
-        : ''
+  baseUrl.value = servers && servers.length ? servers[0].url : typeof location !== 'undefined' ? location.origin : ''
 
-  for (const p of pathParams.value) pathValues[p.name] = defaultFor(p)
-  for (const p of queryParams.value) queryValues[p.name] = defaultFor(p)
-  for (const p of opHeaderParams.value) headerValues[p.name] = defaultFor(p)
-  for (const h of effectiveGlobalHeaderParams.value) headerValues[h.name] = h.value
-  for (const q of effectiveGlobalQueryParams.value) queryValues[q.name] = q.value
-
+  // 全部参数留空（含具有 default / example / enum / const 的参数）
+  clearRecord(pathValues)
+  clearRecord(queryValues)
+  clearRecord(headerValues)
+  clearRecord(cookieValues)
+  clearRecord(globalHeaderOverrides)
+  clearRecord(globalQueryOverrides)
+  // 显式初始化为空串：统一「未填写」语义（下拉清空后亦为空串）
+  for (const r of pathRows.value) pathValues[r.param.name] = ''
+  for (const r of queryRows.value) queryValues[r.param.name] = ''
+  for (const r of headerRows.value) headerValues[r.param.name] = ''
+  for (const r of cookieRows.value) cookieValues[r.param.name] = ''
   requestPath.value = props.endpoint.path
 
   const firstCt = contentTypes.value[0] ?? ''
   const detected = detectMode(firstCt)
   bodyMode.value = hasBody.value ? detected.mode : 'none'
   rawType.value = detected.rawType
-  resetBodyContent()
+  initBodyContent()
   paramTab.value = availableParamTabs.value[0] ?? ''
 }
 
-function pickFilled(
-  store: Record<string, string>,
-  rows: { name: string }[]
-): Record<string, string> {
-  const out: Record<string, string> = {}
-  for (const r of rows) {
-    const v = (store[r.name] ?? '').trim()
-    if (v !== '') out[r.name] = v
+// ---- Header 合并：局部覆盖 > 全局（大小写不敏感），集中由 mergeHeaders 实现 ----
+function localHeaderMap(): Record<string, string> {
+  const m: Record<string, string> = {}
+  for (const r of headerRows.value) {
+    const v = headerValues[r.param.name]
+    if (isSet(v)) m[r.param.name] = v
   }
-  return out
+  for (const g of globalOnlyHeaderRows.value) {
+    const v = globalHeaderOverrides[g.name]
+    if (isSet(v)) m[g.name] = v
+  }
+  return m
+}
+function globalHeaderMap(): Record<string, string> {
+  const m: Record<string, string> = {}
+  for (const g of globalParams.headers) if (isSet(g.value)) m[g.name] = g.value
+  return m
+}
+function cookieHeader(): string | null {
+  const parts: string[] = []
+  for (const r of cookieRows.value) {
+    const v = cookieValues[r.param.name]
+    if (isSet(v)) parts.push(`${r.param.name}=${v}`)
+  }
+  return parts.length ? parts.join('; ') : null
 }
 
 function buildHeaders(): Record<string, string> {
-  const h: Record<string, string> = {}
-  for (const p of opHeaderParams.value) {
-    const v = (headerValues[p.name] ?? '').trim()
-    if (v) h[p.name] = v
-  }
-  for (const g of effectiveGlobalHeaderParams.value) {
-    const v = (headerValues[g.name] ?? '').trim()
-    if (v) h[g.name] = v
-  }
-  if (bodyMode.value === 'none' || bodyMode.value === 'form-data') return h
-  if (bodyMode.value === 'binary') {
-    h['Content-Type'] = binaryFile.value?.type || 'application/octet-stream'
-  } else {
-    h['Content-Type'] = selectedContentType.value
-  }
-  return h
+  const merged = mergeHeaders(localHeaderMap(), globalHeaderMap())
+  const ck = cookieHeader()
+  if (ck) merged['Cookie'] = ck
+  // 协议头由请求体模式决定（multipart 的 boundary 由浏览器 / HTTP 客户端生成，不手动设置）
+  if (bodyMode.value === 'binary') merged['Content-Type'] = binaryFile.value?.type || 'application/octet-stream'
+  else if (bodyMode.value === 'raw' || bodyMode.value === 'x-www-form-urlencoded') merged['Content-Type'] = selectedContentType.value
+  else if (bodyMode.value === 'none' || bodyMode.value === 'form-data') delete merged['Content-Type']
+  return merged
 }
 
 function buildBody(): string | FormData | File | null {
@@ -272,16 +430,22 @@ function buildBody(): string | FormData | File | null {
   if (bodyMode.value === 'x-www-form-urlencoded') {
     const params = new URLSearchParams()
     for (const item of formItems) {
-      if (item.key.trim()) params.append(item.key.trim(), item.value)
+      if (item.key.trim() && isSet(item.value)) params.append(item.key.trim(), item.value)
     }
     return params.toString()
   }
   if (bodyMode.value === 'form-data') {
     const fd = new FormData()
     for (const item of formItems) {
-      if (item.key.trim()) fd.append(item.key.trim(), item.value)
+      if (!item.key.trim()) continue
+      if (item.isFile) {
+        if (item.file) fd.append(item.key.trim(), item.file)
+      } else if (isSet(item.value)) {
+        fd.append(item.key.trim(), item.value)
+      }
     }
-    if (binaryFile.value) fd.append('file', binaryFile.value)
+    // 未声明 schema 的 multipart：保留通用文件按钮
+    if (!bodySchema.value?.properties && binaryFile.value) fd.append('file', binaryFile.value)
     return fd
   }
   if (bodyMode.value === 'binary') return binaryFile.value
@@ -289,12 +453,12 @@ function buildBody(): string | FormData | File | null {
 }
 
 function addFormItem(): void {
-  formItems.push({ key: '', value: '' })
+  formItems.push({ key: '', value: '', isFile: false, file: null })
 }
 
 function removeFormItem(idx: number): void {
   formItems.splice(idx, 1)
-  if (formItems.length === 0) formItems.push({ key: '', value: '' })
+  if (formItems.length === 0) formItems.push({ key: '', value: '', isFile: false, file: null })
 }
 
 function onFileChange(file: File | null): void {
@@ -311,7 +475,33 @@ function formatBody(): void {
   }
 }
 
+// ---- 发送 ----
+function missingRequired(): { path: ParamRow[]; other: ParamRow[] } {
+  const path = pathRows.value.filter((r) => r.param.required && !isSet(pathValues[r.param.name]))
+  const other = [
+    ...queryRows.value.filter((r) => r.param.required && !isSet(queryValues[r.param.name])),
+    ...headerRows.value.filter((r) => r.param.required && !isSet(headerValues[r.param.name]) && !(r.inheritsGlobal && isSet(globalValueFor(r.param.name)?.value)))
+  ]
+  return { path, other }
+}
+
 async function onSend(): Promise<void> {
+  // 必填 Path 参数未填写：不能发送带未替换占位符的 URL，阻止并提示
+  const missing = missingRequired()
+  if (missing.path.length) {
+    error.value = `路径参数未填写：${missing.path.map((r) => r.param.name).join(', ')}（必填，需填写后才能发送）`
+    return
+  }
+  // 其他必填参数未填写：仅提示，不阻止（便于测试服务端校验）
+  warning.value = missing.other.length
+    ? `未填写的必填参数：${missing.other.map((r) => r.param.name).join(', ')}（仍将发送，可用于验证服务端校验）`
+    : null
+
+  activeController?.abort()
+  const controller = new AbortController()
+  activeController = controller
+  const seq = ++requestSeq
+
   sending.value = true
   error.value = null
   response.value = null
@@ -319,22 +509,26 @@ async function onSend(): Promise<void> {
     method: props.endpoint.method,
     baseUrl: baseUrl.value,
     path: effectiveRequestPath.value,
-    pathParams: pickFilled(pathValues, pathParams.value),
-    queryParams: pickFilled(queryValues, effectiveQueryParams.value),
+    pathParams: pickSet(pathValues, pathRows.value),
+    queryParams: mergeGlobalQuery(pickSet(queryValues, queryRows.value)),
     headers: buildHeaders(),
     body: buildBody()
   }
   try {
-    if (useMock.value) {
-      const data = generateExample(responseSchema.value, doc.spec)
-      response.value = await mockResponse(mockStatus.value, data)
-    } else {
-      response.value = await sendRequest(input)
-    }
+    const res = useMock.value
+      ? await mockResponse(mockStatus.value, generateExample(responseSchema.value as SchemaObject, doc.spec))
+      : await sendRequest(input, controller.signal)
+    if (isUnmounted || seq !== requestSeq) return
+    response.value = res
   } catch (e) {
+    if (isUnmounted || seq !== requestSeq) return
+    if (axios.isCancel(e)) return
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
-    sending.value = false
+    if (!isUnmounted && seq === requestSeq) {
+      sending.value = false
+      if (activeController === controller) activeController = null
+    }
   }
 }
 
@@ -345,12 +539,47 @@ function statusType(code: number): 'ok' | 'redirect' | 'warn' | 'err' {
   return 'ok'
 }
 
-onMounted(resetForm)
+// 参数 / 请求体标签页
+const paramTab = ref('')
+const availableParamTabs = computed(() => {
+  const tabs: string[] = []
+  if (pathRows.value.length) tabs.push('path')
+  if (headerRows.value.length || globalOnlyHeaderRows.value.length) tabs.push('header')
+  if (queryRows.value.length || globalOnlyQueryRows.value.length) tabs.push('query')
+  if (cookieRows.value.length) tabs.push('cookie')
+  if (hasBody.value) tabs.push('body')
+  return tabs
+})
+
+let initialized = false
+onMounted(() => {
+  resetForm()
+  initialized = true
+})
+
+onUnmounted(() => {
+  isUnmounted = true
+  requestSeq++
+  activeController?.abort()
+  activeController = null
+})
+
+// 仅首次打开 / 关闭标签重开 / 文档重载（组件重建）时初始化；切换标签、修改全局参数均不清空用户输入
 watch(
   () => props.endpoint.id,
   () => resetForm()
 )
-watch(selectedContentType, () => resetBodyContent())
+
+// 用户主动切换请求体模式/格式：仅在目标编辑器为空时补齐（JSON 示例 / 表单字段名），不覆盖已有输入
+watch([bodyMode, rawType], () => {
+  if (!initialized) return
+  if (bodyMode.value === 'raw' && isRawJson.value && !bodyText.value.trim()) {
+    const ex = generateExample(bodyField.value?.raw as SchemaObject, doc.spec)
+    if (ex != null) bodyText.value = JSON.stringify(ex, null, 2)
+  } else if ((bodyMode.value === 'form-data' || bodyMode.value === 'x-www-form-urlencoded') && isFormItemsEmpty()) {
+    formItems.splice(0, formItems.length, ...schemaToFormItems(bodySchema.value))
+  }
+})
 </script>
 
 <template>
@@ -383,46 +612,89 @@ watch(selectedContentType, () => resetBodyContent())
     </div>
 
     <el-tabs v-if="availableParamTabs.length" v-model="paramTab" class="try-tabs" type="border-card">
-      <el-tab-pane v-if="pathParams.length" label="路径参数" name="path">
-        <el-form label-position="left" label-width="180px" class="try-form">
-          <el-form-item v-for="p in pathParams" :key="`path-${p.name}`" :label="p.name" :required="p.required">
-            <el-input v-model="pathValues[p.name]" size="small" :placeholder="p.description || p.name" />
+      <!-- 路径参数 -->
+      <el-tab-pane v-if="pathRows.length" label="路径参数" name="path">
+        <el-form label-position="left" label-width="200px" class="try-form">
+          <el-form-item v-for="r in pathRows" :key="`path-${r.key}`" :label="r.param.name" :required="r.param.required">
+            <el-input v-model="pathValues[r.param.name]" size="small" :placeholder="r.placeholder" />
+            <div class="try-hint">{{ r.hint }}</div>
           </el-form-item>
         </el-form>
       </el-tab-pane>
 
-      <el-tab-pane v-if="opHeaderParams.length || effectiveGlobalHeaderParams.length" label="请求头" name="header">
-        <el-form label-position="left" label-width="180px" class="try-form">
-          <el-form-item v-for="p in opHeaderParams" :key="`h-${p.name}`" :label="p.name" :required="p.required">
-            <el-input v-model="headerValues[p.name]" size="small" :placeholder="p.description || p.name" />
+      <!-- 请求头：接口声明 + 仅全局配置的 Header；局部留空即继承全局 -->
+      <el-tab-pane v-if="headerRows.length || globalOnlyHeaderRows.length" label="请求头" name="header">
+        <el-form label-position="left" label-width="200px" class="try-form">
+          <el-form-item v-for="r in headerRows" :key="`h-${r.key}`" :label="r.param.name" :required="r.param.required">
+            <el-input v-model="headerValues[r.param.name]" size="small" :placeholder="r.placeholder" clearable />
+            <div class="try-hint">
+              <span>{{ r.hint }}</span>
+              <span v-if="r.inheritsGlobal" class="try-inherit" :class="{ overridden: isSet(headerValues[r.param.name]) }">
+                {{ isSet(headerValues[r.param.name]) ? '已覆盖全局' : `继承全局${globalValueFor(r.param.name)?.sensitive ? '' : `：${globalValueFor(r.param.name)?.value}`}，输入可覆盖` }}
+              </span>
+            </div>
           </el-form-item>
-          <el-form-item v-for="g in effectiveGlobalHeaderParams" :key="`g-${g.name}`">
-            <template #label>{{ g.name }} <span class="global-hint">(全局)</span></template>
-            <el-input v-model="headerValues[g.name]" size="small" :placeholder="g.value || g.name" />
+          <el-form-item v-for="g in globalOnlyHeaderRows" :key="`gh-${g.name}`" :label="g.name">
+            <el-input v-model="globalHeaderOverrides[g.name]" size="small" :placeholder="g.sensitive ? '继承全局（已设置），输入可覆盖' : `继承全局：${g.value}，输入可覆盖`" clearable />
+            <div class="try-hint">
+              <span class="try-inherit" :class="{ overridden: isSet(globalHeaderOverrides[g.name]) }">
+                {{ isSet(globalHeaderOverrides[g.name]) ? '已覆盖全局' : '全局 Header（接口未声明，随请求发送）' }}
+              </span>
+            </div>
           </el-form-item>
         </el-form>
       </el-tab-pane>
 
-      <el-tab-pane v-if="queryParams.length || effectiveGlobalQueryParams.length" label="查询参数" name="query">
-        <el-form label-position="left" label-width="180px" class="try-form">
-          <el-form-item v-for="p in queryParams" :key="`query-${p.name}`" :label="p.name" :required="p.required">
-            <el-input v-model="queryValues[p.name]" size="small" :placeholder="p.description || p.name" />
+      <!-- 查询参数：接口声明 + 仅全局配置的 Query -->
+      <el-tab-pane v-if="queryRows.length || globalOnlyQueryRows.length" label="查询参数" name="query">
+        <el-form label-position="left" label-width="200px" class="try-form">
+          <el-form-item v-for="r in queryRows" :key="`q-${r.key}`" :label="r.param.name" :required="r.param.required">
+            <el-select v-if="r.kind === 'enum'" v-model="queryValues[r.param.name]" size="small" clearable :placeholder="r.placeholder" class="try-control">
+              <el-option v-for="ev in r.enumValues" :key="ev" :label="ev" :value="ev" />
+            </el-select>
+            <el-select v-else-if="r.kind === 'boolean'" v-model="queryValues[r.param.name]" size="small" clearable :placeholder="r.placeholder" class="try-control">
+              <el-option label="true" value="true" />
+              <el-option label="false" value="false" />
+            </el-select>
+            <el-input v-else v-model="queryValues[r.param.name]" size="small" :placeholder="r.placeholder" clearable />
+            <div class="try-hint">{{ r.hint }}</div>
           </el-form-item>
-          <el-form-item v-for="q in effectiveGlobalQueryParams" :key="`gq-${q.name}`">
-            <template #label>{{ q.name }} <span class="global-hint">(全局)</span></template>
-            <el-input v-model="queryValues[q.name]" size="small" :placeholder="q.value || q.name" />
+          <el-form-item v-for="g in globalOnlyQueryRows" :key="`gq-${g.name}`" :label="g.name">
+            <el-input v-model="globalQueryOverrides[g.name]" size="small" :placeholder="`继承全局：${g.value}，输入可覆盖`" clearable />
+            <div class="try-hint">
+              <span class="try-inherit" :class="{ overridden: isSet(globalQueryOverrides[g.name]) }">
+                {{ isSet(globalQueryOverrides[g.name]) ? '已覆盖全局' : '全局 Query（接口未声明，随请求发送）' }}
+              </span>
+            </div>
           </el-form-item>
         </el-form>
       </el-tab-pane>
 
+      <!-- Cookie 参数 -->
+      <el-tab-pane v-if="cookieRows.length" label="Cookie" name="cookie">
+        <el-alert
+          class="try-cookie-note"
+          type="info"
+          :closable="false"
+          title="浏览器限制：脚本无法通过 XHR/fetch 自行设置 Cookie 请求头（Forbidden Header Name），此处填写的 Cookie 在浏览器中不会被发送。如需验证 Cookie，请在文档站点域下设置真实 Cookie，或使用 API 调试工具 / 后端代理。"
+        />
+        <el-form label-position="left" label-width="200px" class="try-form">
+          <el-form-item v-for="r in cookieRows" :key="`c-${r.key}`" :label="r.param.name" :required="r.param.required">
+            <el-input v-model="cookieValues[r.param.name]" size="small" :placeholder="r.placeholder" clearable />
+            <div class="try-hint">{{ r.hint }}</div>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
+
+      <!-- 请求体 -->
       <el-tab-pane v-if="hasBody" label="请求体" name="body">
         <div class="try-body-modes">
           <el-radio-group v-model="bodyMode" size="small">
-            <el-radio-button label="none">none</el-radio-button>
-            <el-radio-button label="form-data">form-data</el-radio-button>
-            <el-radio-button label="x-www-form-urlencoded">x-www-form-urlencoded</el-radio-button>
-            <el-radio-button label="raw">raw</el-radio-button>
-            <el-radio-button label="binary">binary</el-radio-button>
+            <el-radio-button value="none">none</el-radio-button>
+            <el-radio-button value="form-data">form-data</el-radio-button>
+            <el-radio-button value="x-www-form-urlencoded">x-www-form-urlencoded</el-radio-button>
+            <el-radio-button value="raw">raw</el-radio-button>
+            <el-radio-button value="binary">binary</el-radio-button>
           </el-radio-group>
           <el-select v-if="bodyMode === 'raw'" v-model="rawType" size="small" class="try-raw-type">
             <el-option label="Text" value="text" />
@@ -436,21 +708,9 @@ watch(selectedContentType, () => resetBodyContent())
         <!-- raw 编辑器 -->
         <template v-if="bodyMode === 'raw'">
           <div class="try-body-bar">
-            <el-button
-              v-if="isRawJson"
-              size="small"
-              text
-              bg
-              @click="formatBody"
-            >格式化</el-button>
+            <el-button v-if="isRawJson" size="small" text bg @click="formatBody">格式化</el-button>
           </div>
-          <el-input
-            v-model="bodyText"
-            type="textarea"
-            :rows="10"
-            class="try-body"
-            spellcheck="false"
-          />
+          <el-input v-model="bodyText" type="textarea" :rows="10" class="try-body" spellcheck="false" :placeholder="isRawJson ? 'JSON 请求体' : '文本请求体（默认留空，按需输入）'" />
         </template>
 
         <!-- form / multipart 编辑器 -->
@@ -463,25 +723,22 @@ watch(selectedContentType, () => resetBodyContent())
             </div>
             <div v-for="(item, idx) in formItems" :key="idx" class="try-form-row">
               <el-input v-model="item.key" size="small" placeholder="Key" />
-              <el-input v-model="item.value" size="small" placeholder="Value" />
+              <template v-if="item.isFile">
+                <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => (item.file = f.raw ?? null)">
+                  <el-button size="small" text bg>{{ item.file ? item.file.name : '选择文件（可不选）' }}</el-button>
+                </el-upload>
+              </template>
+              <el-input v-else v-model="item.value" size="small" :placeholder="item.description || '未填写'" />
               <el-button size="small" text @click="removeFormItem(idx)">
-                <el-icon>
-                  <Delete />
-                </el-icon>
+                <el-icon><Delete /></el-icon>
               </el-button>
             </div>
           </div>
           <el-button size="small" text bg class="try-add-row" @click="addFormItem">+ Add new row</el-button>
-          <div v-if="bodyMode === 'form-data'" class="try-file-row">
+          <div v-if="bodyMode === 'form-data' && !bodySchema?.properties" class="try-file-row">
             <span class="try-file-label">文件</span>
-            <el-upload
-              :auto-upload="false"
-              :show-file-list="false"
-              :on-change="(file: UploadFile) => onFileChange(file.raw ?? null)"
-            >
-              <el-button size="small" text bg>
-                {{ binaryFile ? binaryFile.name : 'Select File' }}
-              </el-button>
+            <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => onFileChange(f.raw ?? null)">
+              <el-button size="small" text bg>{{ binaryFile ? binaryFile.name : 'Select File' }}</el-button>
             </el-upload>
           </div>
         </template>
@@ -489,11 +746,7 @@ watch(selectedContentType, () => resetBodyContent())
         <!-- binary 编辑器 -->
         <template v-if="bodyMode === 'binary'">
           <div class="try-file-row">
-            <el-upload
-              :auto-upload="false"
-              :show-file-list="false"
-              :on-change="(file: UploadFile) => onFileChange(file.raw ?? null)"
-            >
+            <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => onFileChange(f.raw ?? null)">
               <el-button size="small" text bg>Select File</el-button>
             </el-upload>
             <span v-if="binaryFile" class="try-file-name">{{ binaryFile.name }}</span>
@@ -502,26 +755,19 @@ watch(selectedContentType, () => resetBodyContent())
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 错误 -->
-    <el-alert
-      v-if="error"
-      class="try-result"
-      type="error"
-      :closable="false"
-      :title="error"
-    />
+    <!-- 跨域凭证提示 / 发送提示 / 错误 -->
+    <el-alert v-if="crossOriginWarning" class="try-result" type="info" :closable="false" :title="crossOriginWarning" />
+    <el-alert v-if="warning" class="try-result" type="warning" :closable="false" :title="warning" />
+    <el-alert v-if="error" class="try-result" type="error" :closable="false" :title="error" />
 
     <!-- 响应 -->
     <div v-if="response" class="try-result">
       <el-divider>响应</el-divider>
       <div class="try-resp-head">
-        <span class="try-status" :class="`st-${statusType(response.status)}`">
-          {{ response.status }} {{ response.statusText }}
-        </span>
+        <span class="try-status" :class="`st-${statusType(response.status)}`">{{ response.status }} {{ response.statusText }}</span>
         <span class="try-dur">{{ response.durationMs }} ms</span>
         <el-tag v-if="response.mock" size="small" type="warning" effect="plain">模拟</el-tag>
       </div>
-
       <div v-if="Object.keys(response.headers).length" class="try-resp-sec">
         <div class="try-sec-title">响应头</div>
         <div class="try-headers">
@@ -531,7 +777,6 @@ watch(selectedContentType, () => resetBodyContent())
           </div>
         </div>
       </div>
-
       <div class="try-resp-sec">
         <div class="try-sec-title">响应体</div>
         <pre class="try-resp-body">{{ responseBodyText }}</pre>
@@ -557,10 +802,34 @@ watch(selectedContentType, () => resetBodyContent())
 .try-form :deep(.el-form-item__label) {
   color: var(--yao-api-text);
 }
-.global-hint {
-  font-size: 12px;
+.try-form :deep(.el-form-item__content) {
+  flex-wrap: wrap;
+}
+.try-control {
+  width: 100%;
+}
+/* 参数辅助说明：类型 / 枚举 / 默认值 / 约束 / 必填（不是实际输入值） */
+.try-hint {
+  flex-basis: 100%;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--yao-api-muted);
-  margin-left: 4px;
+}
+.try-inherit {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 9px;
+  line-height: 17px;
+  color: var(--yao-api-primary);
+  background: var(--yao-api-primary-soft2);
+  border: 1px solid var(--yao-api-primary-soft);
+}
+.try-inherit.overridden {
+  color: #d4860b;
+  background: #fff4e6;
+  border-color: #f3d19e;
 }
 .try-tabs {
   margin-top: var(--yao-api-space-lg);
@@ -703,6 +972,9 @@ watch(selectedContentType, () => resetBodyContent())
 }
 .try-result {
   margin-top: 14px;
+}
+.try-cookie-note {
+  margin-bottom: 10px;
 }
 .try-resp-head {
   display: flex;

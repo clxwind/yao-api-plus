@@ -1,6 +1,6 @@
-# yao-api 前端（自研）
+# yao-api-plus 前端（自研）
 
-yao-api 的文档前端，**完全从零自研**（Vue 3 + Vite + TypeScript + Element Plus），对标 Knife4j 的本土化 API 文档体验。当前为 **M0**：分组树 + 接口列表 + 只读详情。调试区、全局参数、离线导出将在 M1 / M2 实现。
+yao-api-plus 的文档前端，**完全从零自研**（Vue 3 + Vite + TypeScript + Element Plus），对标 Knife4j 的本土化 API 文档体验。当前为 **M0**：分组树 + 接口列表 + 只读详情。调试区、全局参数、离线导出将在 M1 / M2 实现。
 
 ## 工程结构
 
@@ -40,7 +40,7 @@ npm run dev        # http://localhost:5173
 
 ## 对接后端
 
-启动 FastAPI + yao-api 服务层后，`vite.config.ts` 的 `/yao-api` 代理会把请求转发到后端（默认 `:8000`）。生产构建产物 `dist/` 由 yao_api 包挂载到 `/docs/yao-api`。
+启动 FastAPI + yao-api-plus 服务层后，`vite.config.ts` 的 `/yao-api` 代理会把请求转发到后端（默认 `:8000`）。生产构建产物 `dist/` 由 yao_api_plus 包挂载到 `/docs/yao-api-plus`。
 
 ## 脚本
 
@@ -56,4 +56,4 @@ npm run dev        # http://localhost:5173
 - **M0（当前）**：分组树、接口列表、只读详情。
 - **M1**：调试区（try-it-out）、全局参数注入、搜索高亮。
 - **M2**：离线导出（Markdown/HTML/Word）、文档密码、自定义文档页。
-- **M3**：yao_api 包挂载产物、多服务聚合、Flask/Django 适配器。
+- **M3**：yao_api_plus 包挂载产物、多服务聚合、Flask/Django 适配器。

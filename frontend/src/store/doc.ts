@@ -6,6 +6,7 @@ import {
   fetchConfig,
   fetchAuth,
   isAuthError,
+  isRateLimited,
   setAuthToken,
   getAuthToken,
   clearAuthToken,
@@ -65,6 +66,8 @@ export const useDocStore = defineStore('doc', () => {
         (c.global_headers ?? []).map((h) => ({ name: h.name, value: h.example ?? '' }))
       )
       expandedTags.value = new Set(groups.value.map((g) => g.name))
+      openTabs.value = []
+      specialTabs.value = []
       activeTabId.value = HOME_TAB_ID
     } catch (e) {
       error.value = e instanceof Error ? e.message : '文档加载失败'
@@ -131,7 +134,9 @@ export const useDocStore = defineStore('doc', () => {
     } catch (e) {
       clearAuthToken()
       authed.value = false
-      if (isAuthError(e)) {
+      if (isRateLimited(e)) {
+        authError.value = '登录尝试过于频繁，请稍后再试'
+      } else if (isAuthError(e)) {
         authError.value = '用户名或密码错误，请重试'
       } else {
         error.value = e instanceof Error ? e.message : '登录失败'
@@ -146,6 +151,8 @@ export const useDocStore = defineStore('doc', () => {
     clearAuthToken()
     authed.value = false
     authError.value = null
+    openTabs.value = []
+    specialTabs.value = []
     activeTabId.value = HOME_TAB_ID
   }
 

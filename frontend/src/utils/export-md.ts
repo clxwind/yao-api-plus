@@ -14,7 +14,19 @@ import { isRef, schemaTypeName, generateExample, resolveRef } from './schema'
 // 离线导出：由已加载的 spec 在前端生成 Markdown / HTML，零后端依赖。
 // 设计文档 §6.4 / §5 前端 MVP「离线导出 Markdown（前端生成）」。
 
-const md = new MarkdownIt({ html: true, linkify: true })
+// 导出 HTML / 打印 PDF：禁用原始 HTML（描述中的 <script>/<img onerror> 等不得进入导出文件），
+// markdown-it 默认会转义 HTML 并拦截 javascript: 链接
+const md = new MarkdownIt({ html: false, linkify: true })
+
+/** HTML 文本/属性转义（用于 <title> 等非 markdown 位置） */
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 
 function mdEscapeCell(s: unknown): string {
   return String(s ?? '')
@@ -148,7 +160,7 @@ export function buildFullMarkdown(
     out.push(desc)
     out.push('')
   }
-  out.push(`> 由 yao-api 导出 · ${date}`)
+  out.push(`> 由 yao-api-plus 导出 · ${date}`)
   out.push('')
   out.push('---')
   out.push('')
@@ -181,7 +193,7 @@ export function markdownToHtml(markdown: string, title: string): string {
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>${title}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #1f2329; line-height: 1.7; }
   h1 { border-bottom: 2px solid #409eff; padding-bottom: 8px; }

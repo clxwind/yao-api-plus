@@ -1,7 +1,7 @@
 import axios from 'axios'
 import type { OpenAPISpec, DocConfig } from '@/types/openapi'
 
-// 数据访问层：只负责从 yao-api 服务层取数据，不关心视图。
+// 数据访问层：只负责从 yao-api-plus 服务层取数据，不关心视图。
 // 生产期由后端在根路径提供 /yao-api/*；开发期由 public/yao-api/* 提供 mock。
 //
 // 文档登录走后端 HTTP Basic：前端在登录页收集用户名/密码，构造 Basic 凭证后
@@ -45,6 +45,11 @@ export function basicCredentials(password: string, username: string): string {
 
 export function isAuthError(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 401
+}
+
+/** 登录失败次数过多被限速（服务端 429） */
+export function isRateLimited(e: unknown): boolean {
+  return axios.isAxiosError(e) && e.response?.status === 429
 }
 
 function headers(): Record<string, string> {

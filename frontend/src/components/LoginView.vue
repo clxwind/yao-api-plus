@@ -23,7 +23,7 @@ async function onSubmit(): Promise<void> {
   <div class="login-wrap">
     <div class="login-card">
       <div class="login-brand">
-        <span class="login-logo">yao-api</span>
+        <span class="login-logo">yao-api-plus</span>
         <span class="login-brand-text">API 文档</span>
       </div>
 
@@ -73,7 +73,7 @@ async function onSubmit(): Promise<void> {
         </el-button>
       </el-form>
 
-      <div class="login-foot">yao-api · REST API 文档中心</div>
+      <div class="login-foot">yao-api-plus · REST API 文档中心</div>
     </div>
   </div>
 </template>

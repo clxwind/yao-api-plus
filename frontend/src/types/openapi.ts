@@ -1,5 +1,108 @@
-// OpenAPI 3.1 类型子集 + 前端视图模型
-// 只覆盖文档渲染所需字段，后续按需扩展（securitySchemes / oneOf / webhooks 等）。
+// OpenAPI 3.0 / 3.1 类型定义（以 OpenAPI 原始文档为事实来源）
+//
+// 设计约定：
+// - 覆盖文档渲染、调试、示例生成与导出所需的全部常用字段，尽量贴近规范原文命名；
+// - 3.0 与 3.1 的差异同时保留：`type` 允许数组（3.1），`nullable` 允许存在（3.0）；
+// - 组合关键字（allOf / anyOf / oneOf）与 $ref 不在此层做任何语义合并，由解析层处理；
+// - 「无类型约束」的 Schema（空对象 / 仅 title、description）是合法的 Any，不做特判。
+
+// ---- JSON Schema（OpenAPI 3.0 子集 + 3.1 子集） ----
+
+/** JSON Schema 基本数据类型（3.1 允许 type 为数组，表示类型联合，如 ["string","null"]） */
+export type SchemaPrimitiveType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'object'
+  | 'array'
+  | 'null'
+
+export type SchemaType = SchemaPrimitiveType | SchemaPrimitiveType[]
+
+/** 引用对象。OpenAPI 3.1 允许 $ref 与 description / summary 并存；3.0 中 $ref 独占 */
+export interface ReferenceObject {
+  $ref: string
+  summary?: string
+  description?: string
+}
+
+/** 常见长度 / 数值 / 数组约束（3.0 与 3.1 命名一致） */
+export interface SchemaConstraints {
+  minLength?: number
+  maxLength?: number
+  pattern?: string
+  format?: string
+  minimum?: number
+  maximum?: number
+  exclusiveMinimum?: number | boolean
+  exclusiveMaximum?: number | boolean
+  multipleOf?: number
+  minItems?: number
+  maxItems?: number
+  uniqueItems?: boolean
+  minProperties?: number
+  maxProperties?: number
+}
+
+/** 非校验类注解信息 */
+export interface SchemaAnnotations {
+  title?: string
+  description?: string
+  default?: unknown
+  deprecated?: boolean
+  readOnly?: boolean
+  writeOnly?: boolean
+  example?: unknown
+  /** OpenAPI 3.0 媒体级别 / 3.1 schema 级别的多示例（3.1 中 example 已被 examples 取代） */
+  examples?: unknown[]
+  externalDocs?: { url: string; description?: string }
+}
+
+/** 3.0 与 3.1 的可空表达差异 */
+export interface SchemaNullability {
+  /** OpenAPI 3.0：仅在不使用 oneOf 的情况下标记可空；3.1 中不再使用 */
+  nullable?: boolean
+}
+
+/** 字符串 / 数组 / 对象的内容编码细节 */
+export interface SchemaContentKeywords {
+  contentEncoding?: string
+  contentMediaType?: string
+  contentSchema?: unknown
+}
+
+export interface SchemaObject
+  extends SchemaConstraints,
+    SchemaAnnotations,
+    SchemaNullability,
+    SchemaContentKeywords {
+  type?: SchemaType
+  /** 所有属性均为 Schema 或引用；允许布尔 Schema（3.1：true=任意，false=不允许） */
+  properties?: Record<string, SchemaObject | ReferenceObject | boolean>
+  /** 对象额外属性：schema（含布尔 schema）/ 布尔值；缺省等价于 true */
+  additionalProperties?: SchemaObject | ReferenceObject | boolean
+  /** 数组元素 schema；3.1 支持元组形式 */
+  items?: SchemaObject | ReferenceObject | boolean | (SchemaObject | ReferenceObject | boolean)[]
+  prefixItems?: (SchemaObject | ReferenceObject | boolean)[]
+  required?: string[]
+  enum?: unknown[]
+  const?: unknown
+  /** 组合关键字：保持原分支关系，解析层不做强制扁平化 */
+  allOf?: (SchemaObject | ReferenceObject | boolean)[]
+  anyOf?: (SchemaObject | ReferenceObject | boolean)[]
+  oneOf?: (SchemaObject | ReferenceObject | boolean)[]
+  not?: SchemaObject | ReferenceObject | boolean
+  /** OpenAPI 3.1 允许 $ref 与其他关键字并存（会与被引用 schema 做 allOf 合并语义） */
+  $ref?: string
+  /** 允许携带规范外的扩展字段（x-*）或前端未建模的字段，避免静默丢失 */
+  [keyword: string]: unknown
+}
+
+/** JSON Schema 在 3.1 中可为布尔；3.0 中不可 */
+export type JSONSchema = SchemaObject | ReferenceObject | boolean
+
+// ---- OpenAPI 对象 ----
 
 export type HttpMethod =
   | 'get'
@@ -11,79 +114,117 @@ export type HttpMethod =
   | 'patch'
   | 'trace'
 
-export interface ReferenceObject {
-  $ref: string
-}
+export type ParameterLocation = 'query' | 'header' | 'path' | 'cookie'
 
-export interface SchemaObject {
-  type?: string | string[]
-  format?: string
-  title?: string
+/** Schema 引用与对象引用在结构上一致，通过所在位置区分（见 schema-parse.ts 的 ResolveKind） */
+export type SchemaReference = ReferenceObject
+
+export interface ExampleObject {
+  value?: unknown
+  externalValue?: string
+  summary?: string
   description?: string
-  enum?: unknown[]
-  default?: unknown
-  required?: string[]
-  properties?: Record<string, SchemaObject | ReferenceObject>
-  items?: SchemaObject | ReferenceObject
-  nullable?: boolean
-  example?: unknown
-  $ref?: string
 }
 
 export interface ParameterObject {
   name: string
-  in: 'query' | 'header' | 'path' | 'cookie'
+  in: ParameterLocation
   description?: string
   required?: boolean
-  schema?: SchemaObject | ReferenceObject
+  deprecated?: boolean
+  /** 参数级 schema（query/header 允许 content 替代 schema） */
+  schema?: JSONSchema
+  content?: Record<string, MediaTypeObject>
   example?: unknown
+  examples?: Record<string, ExampleObject | ReferenceObject>
+  style?: string
+  explode?: boolean
+  allowEmptyValue?: boolean
+  allowReserved?: boolean
+}
+
+/** 兼容旧代码：允许直接把 ReferenceObject 当 ParameterObject 传入 */
+export interface ParameterObjectOrRef extends Partial<ParameterObject> {
+  $ref?: string
 }
 
 export interface MediaTypeObject {
-  schema?: SchemaObject | ReferenceObject
+  schema?: JSONSchema
   example?: unknown
+  examples?: Record<string, ExampleObject | ReferenceObject>
+  encoding?: Record<string, { headers?: Record<string, ParameterObject | ReferenceObject> }>
 }
 
 export interface RequestBodyObject {
   description?: string
   required?: boolean
-  content?: Record<string, MediaTypeObject>
+  content: Record<string, MediaTypeObject>
+  /** 3.1 允许 $ref 与其他字段并存；3.0 中 $ref 独占 */
+  $ref?: string
 }
 
 export interface ResponseObject {
   description?: string
+  headers?: Record<string, ParameterObject | ReferenceObject>
   content?: Record<string, MediaTypeObject>
+  links?: Record<string, unknown>
+  $ref?: string
 }
 
 export interface OperationObject {
   tags?: string[]
   summary?: string
   description?: string
+  externalDocs?: { url: string; description?: string }
   operationId?: string
   parameters?: (ParameterObject | ReferenceObject)[]
   requestBody?: RequestBodyObject | ReferenceObject
+  /** 状态码键可为 '200' / '2XX' / 'default' 等 */
   responses?: Record<string, ResponseObject | ReferenceObject>
+  callbacks?: Record<string, unknown>
   deprecated?: boolean
-  // 扩展字段：接口排序（越大越靠前，或按约定处理）
+  security?: Record<string, string[]>[]
+  servers?: { url: string; description?: string }[]
+  /** 接口排序扩展：优先 x-yao-api-order，兼容标准 x-order */
+  'x-yao-api-order'?: number
   'x-order'?: number
+  [keyword: string]: unknown
 }
 
 export interface PathItemObject {
+  $ref?: string
+  summary?: string
+  description?: string
   get?: OperationObject
   put?: OperationObject
   post?: OperationObject
   delete?: OperationObject
-  patch?: OperationObject
   options?: OperationObject
   head?: OperationObject
+  patch?: OperationObject
   trace?: OperationObject
+  /** PathItem 级参数，会被 Operation 级同名同位置参数覆盖 */
   parameters?: (ParameterObject | ReferenceObject)[]
+  servers?: { url: string; description?: string }[]
 }
 
 export interface TagObject {
   name: string
   description?: string
+  externalDocs?: { url: string; description?: string }
+  'x-yao-api-order'?: number
   'x-order'?: number
+  [keyword: string]: unknown
+}
+
+export interface ComponentsObject {
+  schemas?: Record<string, JSONSchema>
+  responses?: Record<string, ResponseObject | ReferenceObject>
+  parameters?: Record<string, ParameterObject | ReferenceObject>
+  requestBodies?: Record<string, RequestBodyObject | ReferenceObject>
+  headers?: Record<string, ParameterObject | ReferenceObject>
+  examples?: Record<string, ExampleObject | ReferenceObject>
+  securitySchemes?: Record<string, unknown>
 }
 
 export interface OpenAPISpec {
@@ -96,13 +237,13 @@ export interface OpenAPISpec {
     license?: { name?: string; url?: string }
     termsOfService?: string
   }
-  servers?: { url: string; description?: string }[]
+  servers?: { url: string; description?: string; variables?: Record<string, unknown> }[]
   paths: Record<string, PathItemObject>
-  components?: {
-    schemas?: Record<string, SchemaObject | ReferenceObject>
-    securitySchemes?: Record<string, unknown>
-  }
+  components?: ComponentsObject
   tags?: TagObject[]
+  security?: Record<string, string[]>[]
+  externalDocs?: { url: string; description?: string }
+  [keyword: string]: unknown
 }
 
 // ---- 前端视图模型 ----
@@ -132,8 +273,7 @@ export interface GlobalHeader {
   example?: string
 }
 
-// 自定义文档页：由 yao-api 托管的 Markdown，前端渲染为特殊标签。
-// 设计文档 §6.6 / M2「自定义文档」。
+// 自定义文档页：由 yao-api-plus 托管的 Markdown，前端渲染为特殊标签。
 export interface CustomDoc {
   name: string
   markdown: string

@@ -3,7 +3,7 @@
   "info": {
     "title": "示例商城 API",
     "version": "1.0.0",
-    "description": "# 示例商城 API\n\n这是一个用于 **yao-api** 前端开发联调的示例 OpenAPI 3.1 文档。\n\n- 左侧按业务分组\n- 点击接口查看参数与响应\n- 调试能力将在 M1 提供"
+    "description": "# 示例商城 API\n\n这是一个用于 **yao-api-plus** 前端开发联调的示例 OpenAPI 3.1 文档。\n\n- 左侧按业务分组\n- 点击接口查看参数与响应\n- 调试能力将在 M1 提供"
   },
   "servers": [{ "url": "http://localhost:8000", "description": "本地开发" }],
   "tags": [

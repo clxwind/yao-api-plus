@@ -1,0 +1,196 @@
+/* ---------------------------------------------------------------------------
+ * 统一 Schema 表格样式（参数表 / 字段树 / 组合分支共用）
+ * 六列：参数名称 · 数据类型 · 必填 · 可空 · 默认值 · 参数说明
+ * 所有类名以 .sft- 前缀，全局生效（由 main.ts 引入一次）
+ * ------------------------------------------------------------------------- */
+
+.sft {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid var(--yao-api-border);
+  border-radius: var(--yao-api-radius);
+  overflow: hidden;
+}
+.sft-empty {
+  padding: 12px 16px;
+  color: var(--yao-api-muted);
+}
+.sft-head,
+.sft-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.3fr) minmax(150px, 1.5fr) 52px 52px 96px minmax(180px, 2.2fr);
+  gap: 8px;
+  align-items: start;
+}
+.sft-head {
+  padding: 8px 12px;
+  background: var(--yao-api-bg);
+  border-bottom: 1px solid var(--yao-api-border);
+  color: var(--yao-api-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sft-row {
+  padding: 7px 12px 7px 0;
+  border-bottom: 1px solid var(--yao-api-border);
+  transition: background 0.15s;
+}
+.sft-row:last-child {
+  border-bottom: none;
+}
+.sft-row:hover {
+  background: var(--yao-api-primary-soft2);
+}
+.sft-row.is-muted {
+  color: var(--yao-api-muted);
+}
+.sft-row.is-branch .sft-name-text {
+  color: var(--yao-api-subtext);
+  font-style: italic;
+}
+.sft-cell {
+  min-width: 0;
+  word-break: break-all;
+  line-height: 1.5;
+}
+.sft-name {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--yao-api-text);
+}
+.sft-name-text {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12.5px;
+}
+.sft-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  cursor: pointer;
+  color: var(--yao-api-muted);
+  border-radius: 4px;
+  transition: transform 0.15s, color 0.15s, background 0.15s;
+}
+.sft-toggle:hover {
+  color: var(--yao-api-primary);
+  background: var(--yao-api-primary-soft);
+}
+.sft-toggle.open {
+  transform: rotate(90deg);
+}
+.sft-toggle-placeholder {
+  flex: none;
+  width: 16px;
+}
+.sft-type code,
+.sft-default code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--yao-api-primary);
+  background: var(--yao-api-primary-soft2);
+  padding: 1px 6px;
+  border-radius: 4px;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.sft-type code.is-warn {
+  color: #d4860b;
+  background: #fff4e6;
+}
+.sft-default code {
+  color: var(--yao-api-text);
+  background: var(--yao-api-bg);
+}
+.sft-req,
+.sft-null {
+  color: var(--yao-api-muted);
+}
+.sft-req.on {
+  color: #d4860b;
+  font-weight: 600;
+}
+.sft-null.on {
+  color: var(--yao-api-text);
+}
+.sft-desc {
+  color: var(--yao-api-subtext);
+}
+.sft-desc-text {
+  display: block;
+  white-space: pre-wrap;
+}
+.sft-tag {
+  display: inline-block;
+  margin: 2px 6px 0 0;
+  padding: 0 6px;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--yao-api-muted);
+  background: var(--yao-api-bg);
+  border: 1px solid var(--yao-api-border);
+  border-radius: 10px;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.sft-tag.warn {
+  color: #d4860b;
+  background: #fff4e6;
+  border-color: #f3d19e;
+}
+.sft-tag.info {
+  color: var(--yao-api-primary);
+  background: var(--yao-api-primary-soft2);
+}
+.sft-tag-icon {
+  vertical-align: -2px;
+  margin-right: 2px;
+}
+.sft-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 0;
+  background: var(--yao-api-panel);
+  border-bottom: 1px solid var(--yao-api-border);
+  font-size: 12px;
+}
+.sft-group-label {
+  font-weight: 600;
+  color: var(--yao-api-text);
+  font-family: 'SFMono-Regular', Consolas, monospace;
+}
+.sft-group-hint {
+  color: var(--yao-api-muted);
+}
+
+/* 示例 / 代码 token 颜色（各主题共用，暗色下适当提亮） */
+:root {
+  --yao-api-tok-key: #1677ff;
+  --yao-api-tok-str: #18a058;
+  --yao-api-tok-num: #d4860b;
+  --yao-api-tok-bool: #9254de;
+  --yao-api-tok-null: #7b8794;
+  --yao-api-tok-punct: #6b7280;
+}
+:root.dark {
+  --yao-api-tok-key: #69a3ff;
+  --yao-api-tok-str: #5cc089;
+  --yao-api-tok-num: #f0a55a;
+  --yao-api-tok-bool: #b794f4;
+  --yao-api-tok-null: #8b8b8b;
+  --yao-api-tok-punct: #9a9a9a;
+}

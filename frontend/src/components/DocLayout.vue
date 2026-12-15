@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Search, Menu, Brush, Download, Lock } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useUiStore, THEMES } from '@/store/ui'
@@ -22,6 +22,36 @@ import { buildFullDocx, buildEndpointDocx } from '@/utils/export-docx'
 
 const doc = useDocStore()
 const ui = useUiStore()
+
+// 右侧内容区独立滚动容器：切换标签页时记录/恢复各自滚动位置，避免切到新接口停留在旧滚动位置
+const contentRef = ref<HTMLElement | null>(null)
+const tabScrollPositions = new Map<string, number>()
+
+watch(
+  () => doc.activeTabId,
+  (newId, oldId) => {
+    if (oldId && contentRef.value) {
+      tabScrollPositions.set(oldId, contentRef.value.scrollTop)
+    }
+    void nextTick(() => {
+      if (contentRef.value) {
+        contentRef.value.scrollTop = tabScrollPositions.get(newId) ?? 0
+      }
+    })
+  }
+)
+
+watch(
+  () => doc.openTabs.map((t) => t.id),
+  (ids) => {
+    const valid = new Set(ids)
+    for (const key of Array.from(tabScrollPositions.keys())) {
+      if (!key.startsWith('__') && !valid.has(key)) {
+        tabScrollPositions.delete(key)
+      }
+    }
+  }
+)
 
 const asideWidth = computed(() => (ui.sidebarCollapsed ? '0px' : '280px'))
 
@@ -79,7 +109,7 @@ function onExport(cmd: string): void {
           :title="ui.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
           @click="ui.toggleSidebar"
         />
-        <span class="doc-logo">yao-api</span>
+        <span class="doc-logo">yao-api-plus</span>
         <span class="doc-title">{{ doc.title }}</span>
       </div>
 
@@ -160,12 +190,20 @@ function onExport(cmd: string): void {
         <el-skeleton v-else-if="doc.loading" :rows="8" animated />
         <template v-else>
           <DocTabs />
-          <div class="doc-content">
+          <div ref="contentRef" class="doc-content">
             <HomeView v-if="doc.isHomeActive" />
             <GlobalParamsView v-else-if="doc.isGlobalParamsActive" />
             <CustomDocView v-else-if="doc.activeCustomDoc" :doc="doc.activeCustomDoc" />
-            <EndpointDetail v-else-if="doc.activeEndpoint" :endpoint="doc.activeEndpoint" />
-            <el-empty v-else description="从左侧选择接口打开标签" />
+            <EndpointDetail
+              v-for="tab in doc.openTabs"
+              :key="tab.id"
+              v-show="doc.activeTabId === tab.id"
+              :endpoint="tab"
+            />
+            <el-empty
+              v-if="!doc.isHomeActive && !doc.isGlobalParamsActive && !doc.activeCustomDoc && !doc.activeEndpoint"
+              description="从左侧选择接口打开标签"
+            />
           </div>
         </template>
       </el-main>
@@ -176,8 +214,10 @@ function onExport(cmd: string): void {
 <style scoped>
 .doc-root {
   height: 100%;
+  overflow: hidden;
 }
 .doc-header {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -215,7 +255,14 @@ function onExport(cmd: string): void {
 .doc-search {
   width: 300px;
 }
+.doc-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
 .doc-aside {
+  height: 100%;
+  min-height: 0;
   background: var(--yao-api-aside-bg);
   border-right: 1px solid var(--yao-api-border);
   overflow: hidden;
@@ -225,18 +272,25 @@ function onExport(cmd: string): void {
   width: 280px;
   height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .doc-main {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   padding: 0;
   background: var(--yao-api-bg);
   transition: background 0.2s ease;
 }
 .doc-content {
   flex: 1;
+  min-height: 0;
   padding: 16px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .theme-dot {
   display: inline-block;

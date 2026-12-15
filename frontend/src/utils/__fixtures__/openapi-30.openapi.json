@@ -1,0 +1,51 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "OpenAPI 3.0 版本语义夹具", "version": "1.0.0" },
+  "paths": {
+    "/x": {
+      "get": {
+        "parameters": [
+          { "name": "shared", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "供 JSON Pointer 跨位置引用的参数" }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    },
+    "/y": {
+      "get": {
+        "parameters": [
+          { "$ref": "#/paths/~1x/get/parameters/0" },
+          { "$ref": "#/components/parameters/By%20Name" },
+          { "$ref": "#/components/schemas/PlainStr" }
+        ],
+        "responses": { "200": { "$ref": "#/components/responses/Ok" } }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "By Name": { "name": "encoded", "in": "query", "required": false, "schema": { "type": "integer" } }
+    },
+    "responses": {
+      "Ok": { "description": "ok" }
+    },
+    "schemas": {
+      "AnySchema": {},
+      "PlainStr": { "type": "string" },
+      "NullableWithType": { "type": "string", "nullable": true },
+      "NullableNoType": { "nullable": true },
+      "NullableEnumExcludesNull": { "type": "string", "nullable": true, "enum": ["a"] },
+      "EnumIncludesNull": { "type": "string", "nullable": true, "enum": ["a", null] },
+      "EnumIncludesNullNoNullable": { "type": "string", "enum": ["a", null] },
+      "OneOfExactlyOneNullable": { "oneOf": [{ "type": "string" }, { "type": "integer", "nullable": true }] },
+      "OneOfTwoNullable": { "oneOf": [{ "type": "string", "nullable": true }, { "type": "integer", "nullable": true }] },
+      "OneOfNoneNullable": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+      "OneOfOneNullableOneUnknown": { "oneOf": [{ "type": "string", "nullable": true }, { "$ref": "#/components/schemas/Missing" }] },
+      "RefSiblingIgnored": { "$ref": "#/components/schemas/AnySchema", "type": "integer", "description": "3.0 下同级 type 被忽略；description 被主流工具读取" },
+      "AllOfMixed": { "allOf": [{ "type": "string", "nullable": true }, { "enum": ["a", null] }] },
+      "AllOfExcludes": { "allOf": [{ "type": "string", "nullable": true }, { "enum": ["a"] }] },
+      "NotAny": { "not": {} },
+      "NotString": { "not": { "type": "string" } },
+      "OnlyProperties": { "type": "object", "properties": { "a": { "type": "string" } }, "nullable": true }
+    }
+  }
+}

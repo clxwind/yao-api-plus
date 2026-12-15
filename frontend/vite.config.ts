@@ -4,9 +4,9 @@ import { fileURLToPath, URL } from 'node:url'
 
 // 工程化说明：
 // - `@` 别名指向 src，保持导入路径稳定、可重构。
-// - dev 代理把 `/yao-api` 转发到后端 FastAPI（yao-api 服务层），
+// - dev 代理把 `/yao-api-plus` 转发到后端 FastAPI（yao-api-plus 服务层），
 //   未启动后端时由 public/yao-api/* 提供 mock，使前端可独立开发。
-// - 生产构建产物由 yao_api 包挂载到 `/docs/yao-api`。
+// - 生产构建产物由 yao_api_plus 包挂载到 `/docs/yao-api-plus`。
 export default defineConfig({
   plugins: [vue()],
   resolve: {
@@ -17,7 +17,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/yao-api': {
+      '/yao-api-plus': {
         target: 'http://localhost:8000',
         changeOrigin: true,
         // 默认（未设 VITE_USE_BACKEND=true）回退到 public/yao-api/* 的 mock，

@@ -1,0 +1,280 @@
+// @vitest-environment happy-dom
+/**
+ * TryItOut 组件测试：调试参数初始化策略、未填写 / 有效假值的发送规则、
+ * 全局 Header 继承与覆盖（通过 mock sendRequest 检查实际发送内容）。
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import ElementPlus from 'element-plus'
+import TryItOut from './TryItOut.vue'
+import { sendRequest } from '@/api/request'
+import type { TryRequestInput } from '@/api/request'
+import { useDocStore } from '@/store/doc'
+import { useGlobalParamsStore } from '@/store/globalParams'
+import type { Endpoint, OpenAPISpec } from '@/types/openapi'
+import demoJson from '@/utils/__fixtures__/demo-openapi.json'
+
+vi.mock('@/api/request', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/request')>()
+  return {
+    ...mod,
+    sendRequest: vi.fn().mockResolvedValue({ status: 200, statusText: 'OK', headers: {}, data: { ok: true }, durationMs: 1, mock: false })
+  }
+})
+
+const demo = demoJson as unknown as OpenAPISpec
+
+function endpointOf(path: string, method: 'get' | 'post' | 'put' | 'delete' = 'get'): Endpoint {
+  const op = (demo.paths[path] as Record<string, never>)[method] as Endpoint['operation']
+  return { id: `${method.toUpperCase()} ${path}`, method, path, summary: path, operation: op, tag: '测试', order: 1 }
+}
+
+async function mountTry(endpoint: Endpoint) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const doc = useDocStore()
+  doc.spec = demo
+  const gp = useGlobalParamsStore()
+  const wrapper = mount(TryItOut, { props: { endpoint }, global: { plugins: [ElementPlus, pinia] } })
+  // onMounted → resetForm() 的状态变更需要一次渲染才进入 DOM
+  await wrapper.vm.$nextTick()
+  return { wrapper, doc, gp }
+}
+
+const sendMock = vi.mocked(sendRequest)
+const lastInput = (): TryRequestInput => sendMock.mock.calls[sendMock.mock.calls.length - 1][0]
+
+/** 找到 label 为 name 的表单项 */
+type TryWrapper = Awaited<ReturnType<typeof mountTry>>['wrapper']
+
+function formItem(wrapper: TryWrapper, name: string) {
+  const items = wrapper.findAll('.el-form-item')
+  const it = items.find((i) => i.find('.el-form-item__label').text().trim().startsWith(name))
+  if (!it) throw new Error(`form item ${name} not found`)
+  return it
+}
+
+/** 切换为真实请求（关闭模拟）并填写必填 path 参数 */
+async function toReal(wrapper: TryWrapper) {
+  await setReal(wrapper)
+  await formItem(wrapper, 'resource_id').find('input').setValue('1')
+}
+
+/** 仅关闭模拟响应（默认开启模拟时不会调用 sendRequest） */
+async function setReal(wrapper: TryWrapper) {
+  wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', false)
+  await wrapper.vm.$nextTick()
+}
+
+beforeEach(() => {
+  sendMock.mockClear()
+  localStorage.clear()
+})
+
+describe('TryItOut · 初始化策略', () => {
+  it('Path / Query / Header / Cookie 全部留空（含具有 default / example 的参数），辅助说明显示类型与默认值', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    // 切换为真实请求
+    for (const name of ['resource_id', 'dry_run', 'X-Trace', 'session']) {
+      const input = formItem(wrapper, name).find('input')
+      expect(input.exists(), name).toBe(true)
+      expect((input.element as HTMLInputElement).value, name).toBe('')
+    }
+    // 辅助说明包含类型 / 默认值（不是实际输入值）
+    expect(formItem(wrapper, 'dry_run').text()).toContain('boolean')
+    expect(formItem(wrapper, 'dry_run').text()).toContain('默认 false')
+    expect(formItem(wrapper, 'resource_id').text()).toContain('必填')
+    expect(formItem(wrapper, 'session').find('input').attributes('placeholder')).toContain('会话 Cookie')
+  })
+
+  it('Query 参数留空：布尔 / 枚举 / 数组 / 带默认值均不自动选择；0 与 false 作为用户输入保留', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/query', 'get'))
+    // 布尔 verbose、枚举 sort 为可清空下拉：初始为空（显示 placeholder，无已选值）
+    const verbose = formItem(wrapper, 'verbose')
+    expect(verbose.find('.el-select').exists()).toBe(true)
+    const sort = formItem(wrapper, 'sort')
+    expect(sort.find('.el-select').exists()).toBe(true)
+    // 下拉初始为「未选择」：modelValue 为空字符串（而非第一项 / false）
+    expect(verbose.findComponent({ name: 'ElSelect' }).props('modelValue')).toBe('')
+    expect(sort.findComponent({ name: 'ElSelect' }).props('modelValue')).toBe('')
+    // limit 默认 20 → 输入框留空，说明行显示「默认 20」
+    const limit = formItem(wrapper, 'limit').find('input')
+    expect((limit.element as HTMLInputElement).value).toBe('')
+    expect(formItem(wrapper, 'limit').text()).toContain('默认 20')
+    // 用户输入 0 与 false：通过下拉组件 v-model 设置
+    await verbose.findComponent({ name: 'ElSelect' }).setValue('false')
+    await sort.findComponent({ name: 'ElSelect' }).setValue('desc')
+    await limit.setValue('0')
+    await setReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    const q = lastInput().queryParams
+    expect(q).toEqual({ verbose: 'false', sort: 'desc', limit: '0' })
+    // 未填写的 keyword / tags / offset / ids 不发送
+    for (const k of ['keyword', 'tags', 'offset', 'ids']) expect(q).not.toHaveProperty(k)
+  })
+
+  it('Header 与认证参数默认留空；urlencoded / multipart 普通字段留空、文件不选择；JSON 请求体保留示例', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/media/urlencoded', 'post'))
+    const rows = wrapper.findAll('.try-form-row')
+    expect(rows.length).toBe(4) // name / count / enabled / note 四个字段
+    for (const row of rows) {
+      const inputs = row.findAll('input')
+      expect((inputs[1].element as HTMLInputElement).value).toBe('')
+    }
+    const mp = (await mountTry(endpointOf('/schema-tests/media/multipart/mixed', 'post'))).wrapper
+    const mpRows = mp.findAll('.try-form-row')
+    // file 字段渲染文件按钮而非输入框；category / is_public 留空
+    expect(mpRows[0].text()).toContain('选择文件')
+    expect((mpRows[1].findAll('input')[1].element as HTMLInputElement).value).toBe('')
+    const js = (await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))).wrapper
+    const body = (js.find('.try-body textarea').element as HTMLTextAreaElement).value
+    expect(body).toContain('"str_default": "hello"')
+  })
+
+  it('非 JSON 文本请求体（text/plain / xml）默认留空', async () => {
+    const txt = (await mountTry(endpointOf('/schema-tests/media/text-plain', 'post'))).wrapper
+    expect((txt.find('.try-body textarea').element as HTMLTextAreaElement).value).toBe('')
+    const xml = (await mountTry(endpointOf('/schema-tests/media/xml', 'post'))).wrapper
+    expect((xml.find('.try-body textarea').element as HTMLTextAreaElement).value).toBe('')
+  })
+})
+
+describe('TryItOut · 发送规则', () => {
+  it('必填 Path 参数未填写 → 阻止发送并提示；填写后正常发送', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(wrapper.find('.el-alert--error').text()).toContain('路径参数未填写：resource_id')
+    // 切换真实请求并填写 path 后发送
+    await toReal(wrapper)
+    await formItem(wrapper, 'resource_id').find('input').setValue('7')
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().pathParams).toEqual({ resource_id: '7' })
+    // JSON 请求体自动生成示例随请求发送
+    expect(lastInput().body).toContain('"title"')
+  })
+
+  it('其他必填参数未填写 → 仅提示不阻止', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    await formItem(wrapper, 'resource_id').find('input').setValue('1')
+    await toReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    // X-Trace / session 为可选；payload 由 body 提供 → 不应有 warning
+    expect(wrapper.find('.el-alert--warning').exists()).toBe(false)
+  })
+})
+
+describe('TryItOut · 浏览器与跨域提示', () => {
+  it('Cookie 参数标签页显示浏览器限制说明（脚本无法设置 Cookie 请求头）', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/cookie', 'get'))
+    expect(wrapper.find('.try-cookie-note').exists()).toBe(true)
+    expect(wrapper.find('.try-cookie-note').text()).toContain('浏览器限制')
+  })
+
+  it('Base URL 指向其他域时显示跨域凭证提示；同源时不显示', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    expect(wrapper.find('.el-alert--info').exists()).toBe(false)
+    const base = wrapper.find('.try-base input')
+    await base.setValue('https://other-origin.example.com')
+    await wrapper.vm.$nextTick()
+    const info = wrapper.find('.el-alert--info')
+    expect(info.exists()).toBe(true)
+    expect(info.text()).toContain('other-origin.example.com')
+    expect(info.text()).toContain('不同源')
+    await base.setValue(`${window.location.origin}`)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.el-alert--info').exists()).toBe(false)
+  })
+})
+
+describe('TryItOut · 全局 Header 继承与覆盖', () => {
+  const ep = () => endpointOf('/schema-tests/params/all/{resource_id}', 'post')
+
+  it('设置全局 Authorization 后：局部输入框为空、显示继承提示（不暴露凭证），真实请求携带全局值', async () => {
+    const { wrapper, gp } = await mountTry(ep())
+    gp.add({ name: 'Authorization', value: 'Bearer secret-global-token', type: 'header' })
+    await wrapper.vm.$nextTick()
+    // 该接口未声明 Authorization → 显示为「仅全局」行：输入框留空，敏感值不暴露
+    const item = formItem(wrapper, 'Authorization')
+    expect((item.find('input').element as HTMLInputElement).value).toBe('')
+    expect(item.text()).toContain('全局 Header（接口未声明')
+    expect(item.text()).not.toContain('secret-global-token')
+    expect(item.find('input').attributes('placeholder')).not.toContain('secret-global-token')
+    await toReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().headers['Authorization']).toBe('Bearer secret-global-token')
+  })
+
+  it('局部填写后真实请求只携带局部覆盖值；清空后恢复继承', async () => {
+    const { wrapper, gp } = await mountTry(ep())
+    gp.add({ name: 'X-Trace', value: 'trace-global', type: 'header' })
+    await wrapper.vm.$nextTick()
+    expect(formItem(wrapper, 'X-Trace').text()).toContain('继承全局：trace-global')
+    await formItem(wrapper, 'X-Trace').find('input').setValue('trace-local')
+    expect(formItem(wrapper, 'X-Trace').text()).toContain('已覆盖全局')
+    await toReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().headers['X-Trace']).toBe('trace-local')
+    // 清空 → 恢复继承
+    await formItem(wrapper, 'X-Trace').find('input').setValue('')
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
+    expect(lastInput().headers['X-Trace']).toBe('trace-global')
+  })
+
+  it('全局值修改后未覆盖的接口自动使用新值；删除后不再发送', async () => {
+    const { wrapper, gp } = await mountTry(ep())
+    gp.add({ name: 'X-Trace', value: 'v1', type: 'header' })
+    const added = gp.params[gp.params.length - 1]
+    await toReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().headers['X-Trace']).toBe('v1')
+    gp.update(added.id, { value: 'v2' })
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
+    expect(lastInput().headers['X-Trace']).toBe('v2')
+    gp.remove(added.id)
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(3))
+    expect(lastInput().headers).not.toHaveProperty('X-Trace')
+  })
+
+  it('大小写不同的同名 Header 正确合并；接口未声明的全局自定义 Header 正常发送；无重复认证头', async () => {
+    const { wrapper, gp } = await mountTry(ep())
+    gp.add({ name: 'authorization', value: 'Bearer from-global', type: 'header' })
+    gp.add({ name: 'X-Custom-Global', value: 'cg', type: 'header' })
+    await toReal(wrapper)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    const h = lastInput().headers
+    const authKeys = Object.keys(h).filter((k) => k.toLowerCase() === 'authorization')
+    expect(authKeys).toHaveLength(1)
+    expect(h[authKeys[0]]).toBe('Bearer from-global')
+    expect(h['X-Custom-Global']).toBe('cg')
+  })
+
+  it('接口之间的局部覆盖互不污染；全局参数变更不清空已填写内容', async () => {
+    const a = await mountTry(ep())
+    a.gp.add({ name: 'X-Trace', value: 'g', type: 'header' })
+    await a.wrapper.vm.$nextTick()
+    await formItem(a.wrapper, 'X-Trace').find('input').setValue('only-a')
+    await formItem(a.wrapper, 'resource_id').find('input').setValue('1')
+    const b = await mountTry(ep())
+    await b.wrapper.vm.$nextTick()
+    expect((formItem(b.wrapper, 'X-Trace').find('input').element as HTMLInputElement).value).toBe('')
+    // 全局变更不影响 a 已填写内容
+    a.gp.add({ name: 'X-Other', value: 'o', type: 'header' })
+    await a.wrapper.vm.$nextTick()
+    expect((formItem(a.wrapper, 'X-Trace').find('input').element as HTMLInputElement).value).toBe('only-a')
+    expect((formItem(a.wrapper, 'resource_id').find('input').element as HTMLInputElement).value).toBe('1')
+  })
+})

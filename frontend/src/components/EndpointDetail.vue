@@ -3,15 +3,25 @@ import { computed, onMounted, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { CopyDocument } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import type {
-  Endpoint,
-  ParameterObject,
-  RequestBodyObject,
-  ResponseObject
-} from '@/types/openapi'
+import type { Endpoint, ParameterLocation } from '@/types/openapi'
 import MethodBadge from './MethodBadge.vue'
 import TryItOut from './TryItOut.vue'
-import { isRef, schemaTypeName, generateExample } from '@/utils/schema'
+import SchemaFieldTable from './SchemaFieldTable.vue'
+import SchemaExample from './SchemaExample.vue'
+import { exampleUnavailableText, generateExampleResult } from '@/utils/schema'
+import {
+  buildFieldNode,
+  fieldConstraintItems,
+  fieldDefaultText,
+  fieldTypeLabel,
+  isFileField,
+  preferredContentType,
+  resolveOperationParameters,
+  resolveRequestBody,
+  resolveResponses,
+  shortRefName
+} from '@/utils/schema-parse'
+import type { ConstraintItem, FieldNode, ResolvedMediaType, ResolvedParameter, ResolvedResponse } from '@/utils/schema-parse'
 import { useDocStore } from '@/store/doc'
 
 const props = defineProps<{ endpoint: Endpoint }>()
@@ -25,18 +35,20 @@ const activeTab = ref('doc')
 const docSectionTab = ref('')
 const docSectionTabs = computed(() => {
   const tabs: string[] = []
-  if (params.value.length || requestBody.value) tabs.push('params')
+  if (paramGroups.value.length || requestBody.value) tabs.push('params')
   if (responses.value.length) tabs.push('status')
-  if (responseSchema.value) tabs.push('schema')
+  if (responses.value.some((r) => r.mediaTypes.some((m) => m.field))) tabs.push('schema')
   return tabs
 })
 
-// 切换接口时重置回「文档」标签（组件实例被复用，activeTab 不会自动回到初始值）
+// 切换接口时重置回「文档」标签（组件实例被复用时 activeTab 不会自动回到初始值）
 watch(
   () => props.endpoint.id,
   () => {
     activeTab.value = 'doc'
     docSectionTab.value = docSectionTabs.value[0] ?? ''
+    resetRequestSelection()
+    resetResponseSelection()
   }
 )
 onMounted(() => {
@@ -47,96 +59,181 @@ const renderedDescription = computed(() =>
   props.endpoint.description ? md.render(props.endpoint.description) : ''
 )
 
+// ---------------------------------------------------------------------------
+// 请求参数：PathItem + Operation 合并，按来源分组
+// ---------------------------------------------------------------------------
+const PARAM_GROUP_LABEL: Record<ParameterLocation, string> = {
+  path: 'Path 参数',
+  query: 'Query 参数',
+  header: 'Header 参数',
+  cookie: 'Cookie 参数'
+}
+const PARAM_GROUP_ORDER: ParameterLocation[] = ['path', 'query', 'header', 'cookie']
+
 interface ParamRow {
-  name: string
-  in: string
-  required: boolean
-  type: string
-  description: string
+  key: string
+  param: ResolvedParameter
+  node: FieldNode
+  typeText: string
+  defaultText: string
+  nullableText: string
+  items: ConstraintItem[]
 }
 
-const params = computed<ParamRow[]>(() =>
-  (op.value.parameters ?? []).map((p) => {
-    if (isRef(p)) {
-      return { name: '(引用参数)', in: '-', required: false, type: 'ref', description: '' }
-    }
-    const param = p as ParameterObject
-    return {
-      name: param.name,
-      in: param.in,
-      required: !!param.required,
-      type: schemaTypeName(param.schema),
-      description: param.description ?? ''
-    }
-  })
+const allParams = computed(() =>
+  resolveOperationParameters(doc.spec?.paths?.[props.endpoint.path], op.value, doc.spec)
 )
 
-const requestBody = computed<RequestBodyObject | null>(() => {
-  const rb = op.value.requestBody
-  if (!rb || isRef(rb)) return null
-  return rb as RequestBodyObject
+const paramGroups = computed(() => {
+  const groups: { in: ParameterLocation; label: string; rows: ParamRow[] }[] = []
+  for (const loc of PARAM_GROUP_ORDER) {
+    const list = allParams.value.filter((p) => p.in === loc)
+    if (!list.length) continue
+    const rows = list.map((p) => {
+      const node = p.unresolvable
+        ? buildFieldNode({ $ref: p.ref ?? '#' }, doc.spec, p.name, `param:${p.key}`, undefined)
+        : buildFieldNode(p.schema ?? true, doc.spec, p.name, `param:${p.key}`, p.required)
+      return {
+        key: p.key,
+        param: p,
+        node,
+        typeText: p.unresolvable ? `${shortRefName(p.ref) || 'unknown'}` : fieldTypeLabel(node),
+        defaultText: fieldDefaultText(node),
+        nullableText: node.nullable === undefined ? '未知' : node.nullable ? '是' : '否',
+        items: [
+          ...(p.overriddenBy === 'operation' ? [{ label: '已覆盖 PathItem 级定义' }] : []),
+          ...(node.kind === 'unresolvable' ? [{ label: '未解析引用' }] : []),
+          ...(isFileField(node) ? [{ label: node.contentMediaType ? `文件 · ${node.contentMediaType}` : '文件 · binary' }] : []),
+          ...(p.deprecated || node.deprecated ? [{ label: '已废弃' }] : []),
+          ...fieldConstraintItems(node)
+        ]
+      }
+    })
+    groups.push({ in: loc, label: PARAM_GROUP_LABEL[loc], rows })
+  }
+  return groups
 })
 
-const requestSchemaName = computed(() => {
-  const content = requestBody.value?.content
-  if (!content) return '-'
-  const key = Object.keys(content)[0]
-  const media = content[key]
-  return media ? schemaTypeName(media.schema) : '-'
-})
-
-const bodySchema = computed(() => {
-  const content = requestBody.value?.content
-  if (!content) return null
-  const key = Object.keys(content)[0]
-  const media = content[key]
-  return media ? media.schema : null
-})
-
-const bodyExampleText = computed(() => {
-  const ex = generateExample(bodySchema.value, doc.spec)
-  return ex == null ? '' : JSON.stringify(ex, null, 2)
-})
-
-interface ResponseRow {
-  code: string
-  description: string
-  schema: string
+// ---------------------------------------------------------------------------
+// 请求体：RequestBody 对象引用 vs content schema 引用；多 Content-Type
+// ---------------------------------------------------------------------------
+interface ExampleResult {
+  text: string
+  source: 'declared' | 'generated' | 'none'
+  reason?: string
 }
 
-const responses = computed<ResponseRow[]>(() =>
-  Object.entries(op.value.responses ?? {}).map(([code, r]) => {
-    const resp = (isRef(r) ? {} : (r as ResponseObject)) as ResponseObject
-    const content = resp.content
-    const json = content?.['application/json']
-    return {
-      code,
-      description: resp.description ?? '',
-      schema: json ? schemaTypeName(json.schema) : '-'
+function isJsonContentType(contentType: string): boolean {
+  const ct = contentType.toLowerCase()
+  return ct === 'application/json' || ct.endsWith('+json')
+}
+
+function stringify(value: unknown, contentType = 'application/json'): string {
+  // 非 JSON 媒体类型（text/plain、xml 等）的字符串示例按原文展示，不加 JSON 引号
+  if (!isJsonContentType(contentType) && typeof value === 'string') return value
+  try {
+    return typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value, null, 2)
+  } catch {
+    return String(value)
+  }
+}
+
+/** 示例优先级：media.example > media.examples > schema.example > schema.examples > 自动生成 */
+function pickExample(media: ResolvedMediaType): ExampleResult {
+  if (media.example !== undefined) return { text: stringify(media.example, media.contentType), source: 'declared' }
+  if (media.examples) {
+    for (const e of Object.values(media.examples)) {
+      const ex = e as { value?: unknown; $ref?: string } | undefined
+      if (ex && !ex.$ref && ex.value !== undefined) {
+        return { text: stringify(ex.value, media.contentType), source: 'declared' }
+      }
     }
-  })
+  }
+  const info = media.info
+  if (info.example !== undefined) return { text: stringify(info.example, media.contentType), source: 'declared' }
+  if (info.examples && info.examples.length) return { text: stringify(info.examples[0], media.contentType), source: 'declared' }
+  // 自动生成：区分「实际示例值 null / false / 0 / ''」与「无法生成」
+  const generated = generateExampleResult(media.info.raw, doc.spec)
+  if (generated.status === 'unavailable') return { text: '', source: 'none', reason: exampleUnavailableText(generated.reason) }
+  return { text: stringify(generated.value, media.contentType), source: 'generated' }
+}
+
+const requestBody = computed(() => resolveRequestBody(op.value.requestBody, doc.spec))
+const reqContentType = ref('')
+const reqMedia = computed(() => requestBody.value?.mediaTypes.find((m) => m.contentType === reqContentType.value))
+const reqField = computed(() => reqMedia.value?.field)
+const reqExample = computed(() =>
+  reqMedia.value ? pickExample(reqMedia.value) : ({ text: '', source: 'none' as const, reason: '未声明 Schema' } as ExampleResult)
 )
 
-const successKey = computed(() => {
-  const keys = Object.keys(op.value.responses ?? {}).filter((k) => /^[23]\d\d$/.test(k))
-  const sorted = keys.sort()
-  return sorted[0] ?? Object.keys(op.value.responses ?? {})[0] ?? '200'
-})
-const responseSchema = computed(() => {
-  const r = (op.value.responses ?? {})[successKey.value]
-  if (!r || isRef(r)) return null
-  const media = (r as ResponseObject).content?.['application/json']
-  return media ? media.schema : null
-})
-const responseSchemaRawText = computed(() => {
-  if (!responseSchema.value) return ''
-  return JSON.stringify(responseSchema.value, null, 2)
+function resetRequestSelection(): void {
+  const body = requestBody.value
+  reqContentType.value = body?.preferredContentType ?? body?.mediaTypes[0]?.contentType ?? ''
+}
+watch(
+  () => requestBody.value,
+  () => resetRequestSelection(),
+  { immediate: true }
+)
+
+/** 请求体根节点是否为「无结构」类型（基础类型 / Any / 布尔 / 未解析），此时不渲染字段树 */
+const reqIsUnstructured = computed(() => {
+  const f = reqField.value
+  if (!f) return false
+  return ['primitive', 'any', 'never', 'unresolvable', 'recursive'].includes(f.kind)
 })
 
-const responseExampleText = computed(() => {
-  const ex = generateExample(responseSchema.value, doc.spec)
-  return ex == null ? '' : JSON.stringify(ex, null, 2)
+// 兼容 Script 代码生成所需的旧名称
+const bodyExampleText = computed(() => reqExample.value.text)
+
+// ---------------------------------------------------------------------------
+// 响应：多状态码、各自独立 Schema、多 Content-Type、响应 Header
+// ---------------------------------------------------------------------------
+const responses = computed(() => resolveResponses(op.value.responses, doc.spec))
+const respStatus = ref('')
+const respSelected = computed(() => responses.value.find((r) => r.status === respStatus.value))
+const respContentType = ref('')
+const respMedia = computed(() => respSelected.value?.mediaTypes.find((m) => m.contentType === respContentType.value))
+const respExample = computed(() =>
+  respMedia.value ? pickExample(respMedia.value) : ({ text: '', source: 'none' as const, reason: '未声明 Schema' } as ExampleResult)
+)
+
+function resetResponseSelection(): void {
+  const list = responses.value
+  const success = list.find((r) => /^2\d\d$/.test(r.status)) ?? list.find((r) => r.status === 'default') ?? list[0]
+  respStatus.value = success?.status ?? ''
+  respContentType.value = success ? preferredContentType(success.mediaTypes.map((m) => m.contentType)) ?? '' : ''
+}
+watch(
+  () => responses.value,
+  () => resetResponseSelection(),
+  { immediate: true }
+)
+watch(respStatus, () => {
+  const sel = respSelected.value
+  respContentType.value = sel ? preferredContentType(sel.mediaTypes.map((m) => m.contentType)) ?? '' : ''
 })
+
+function statusType(code: string): 'ok' | 'redirect' | 'warn' | 'err' | 'default' {
+  if (code === 'default') return 'default'
+  if (/^[Xx]/.test(code) || code.endsWith('XX') || code.endsWith('xx')) return 'default'
+  const n = Number(code)
+  if (Number.isNaN(n)) return 'default'
+  if (n >= 500) return 'err'
+  if (n >= 400) return 'warn'
+  if (n >= 300) return 'redirect'
+  return 'ok'
+}
+
+const respIsUnstructured = computed(() => {
+  const f = respMedia.value?.field
+  if (!f) return false
+  return ['primitive', 'any', 'never', 'unresolvable', 'recursive'].includes(f.kind)
+})
+
+function respHasNoBody(r: ResolvedResponse): boolean {
+  return !r.mediaTypes.length
+}
 
 // ---- Open / Script 标签 ----
 const operationJson = computed(() => JSON.stringify(props.endpoint.operation, null, 2))
@@ -149,10 +246,10 @@ const sampleUrl = computed(() => `${sampleBaseUrl.value.replace(/\/+$/, '')}${pr
 const scripts = computed(() => {
   const method = props.endpoint.method.toUpperCase()
   const url = sampleUrl.value
-  const hasBody = !!requestBody.value
+  const hasBody = !!requestBody.value?.body && !!bodyExampleText.value
   const body = bodyExampleText.value
   const curlHeaders = hasBody
-    ? ` \\\n  -H 'Content-Type: application/json'`
+    ? ` \\\n  -H 'Content-Type: ${reqContentType.value || 'application/json'}'`
     : ''
   const curlBody = hasBody
     ? ` \\\n  -d '${body.replace(/'/g, "'\\''")}'`
@@ -162,7 +259,7 @@ const scripts = computed(() => {
   const python = `import requests
 
 url = "${url}"${hasBody ? `
-headers = {"Content-Type": "application/json"}
+headers = {"Content-Type": "${reqContentType.value || 'application/json'}"}
 payload = ${body}` : ''}
 
 response = requests.${props.endpoint.method}(url${hasBody ? ', json=payload, headers=headers' : ''})
@@ -170,11 +267,11 @@ print(response.json())`
 
   const javascript = `fetch("${url}", {
   method: "${method}"${hasBody ? `,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "${reqContentType.value || 'application/json'}" },
   body: JSON.stringify(${body})` : ''}
 })
-.then(r => r.json())
-.then(console.log)`
+  .then(r => r.json())
+  .then(console.log)`
 
   return { curl, python, javascript }
 })
@@ -208,40 +305,205 @@ async function copyCode(text: string): Promise<void> {
           class="detail-inner-tabs"
           type="border-card"
         >
-          <el-tab-pane v-if="params.length || requestBody" label="请求参数" name="params">
-            <el-table v-if="params.length" :data="params" size="small" border stripe>
-              <el-table-column prop="name" label="参数名称" min-width="140" />
-              <el-table-column prop="description" label="参数说明" min-width="200" />
-              <el-table-column prop="in" label="请求类型" width="90" />
-              <el-table-column prop="required" label="是否必须" width="90">
-                <template #default="{ row }">
-                  <el-tag size="small" :type="row.required ? 'danger' : 'info'">
-                    {{ row.required ? 'true' : 'false' }}
-                  </el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="type" label="数据类型" width="130" />
-            </el-table>
+          <!-- ===================== 请求参数 ===================== -->
+          <el-tab-pane v-if="docSectionTabs.includes('params')" label="请求参数" name="params">
+            <!-- 按来源分组的参数表（与字段树共用统一六列样式 .sft-*） -->
+            <div v-for="g in paramGroups" :key="g.in" class="sec">
+              <div class="sec-title">{{ g.label }}<span class="sec-count">{{ g.rows.length }}</span></div>
+              <div class="sft">
+                <div class="sft-head">
+                  <span>参数名称</span><span>数据类型</span><span>必填</span><span>可空</span><span>默认值</span><span>参数说明</span>
+                </div>
+                <div v-for="row in g.rows" :key="row.key" class="sft-row" :class="{ 'is-muted': row.param.unresolvable }">
+                  <span class="sft-cell sft-name">
+                    <span class="sft-toggle-placeholder" />
+                    <span class="sft-name-text" :title="row.param.name">{{ row.param.name }}</span>
+                  </span>
+                  <span class="sft-cell sft-type">
+                    <code :class="{ 'is-warn': row.param.unresolvable }" :title="row.typeText">{{ row.typeText }}</code>
+                  </span>
+                  <span class="sft-cell sft-req" :class="{ on: row.param.required }">{{ row.param.required ? '是' : '否' }}</span>
+                  <span class="sft-cell sft-null" :class="{ on: row.node.nullable === true }">{{ row.nullableText }}</span>
+                  <span class="sft-cell sft-default">
+                    <code v-if="row.defaultText" :title="row.defaultText">{{ row.defaultText }}</code>
+                    <template v-else>—</template>
+                  </span>
+                  <span class="sft-cell sft-desc">
+                    <span v-if="row.param.description" class="sft-desc-text" :title="row.param.description">{{ row.param.description }}</span>
+                    <span v-for="(t, i) in row.items" :key="i" class="sft-tag" :class="{ warn: row.param.unresolvable, info: t.label.startsWith('文件') }" :title="t.raw || t.label">{{ t.label }}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
 
-            <div v-if="requestBody" class="rb-block">
-              <el-tag size="small" type="primary">{{ requestSchemaName }}</el-tag>
-              <span class="rb-note">（在「调试」标签可构造并发起请求）</span>
+            <!-- 请求体 -->
+            <div v-if="requestBody" class="sec">
+              <div class="rb-head">
+                <span class="sec-title">请求体</span>
+                <el-tag v-if="requestBody.required" size="small" type="danger" effect="plain">必填</el-tag>
+                <el-tag v-else size="small" type="info" effect="plain">可选</el-tag>
+                <el-select
+                  v-if="requestBody.mediaTypes.length > 1"
+                  v-model="reqContentType"
+                  size="small"
+                  class="rb-ct"
+                >
+                  <el-option v-for="m in requestBody.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
+                </el-select>
+                <span v-else-if="reqContentType" class="rb-ct-text">{{ reqContentType }}</span>
+                <span v-if="reqField?.modelName" class="rb-model">模型：<code>{{ reqField.modelName }}</code></span>
+              </div>
+              <div v-if="requestBody.unresolvable" class="notice warn">
+                请求体引用无法解析：{{ shortRefName(requestBody.ref) }}
+                <span class="notice-sub">（{{ requestBody.resolution.reason === 'external' ? '外部引用，暂不自动加载' : requestBody.resolution.reason === 'wrong-kind' ? '引用目标不是 RequestBody 对象' : '文档中不存在' }}）</span>
+              </div>
+              <template v-else-if="reqMedia">
+                <div v-if="requestBody.description" class="rb-desc">{{ requestBody.description }}</div>
+                <div v-if="reqMedia.info.description && reqMedia.info.description !== requestBody.description" class="rb-desc">
+                  {{ reqMedia.info.description }}
+                </div>
+                <SchemaFieldTable
+                  v-if="reqField && !reqIsUnstructured"
+                  :node="reqField"
+                  mode="request"
+                  :default-expand-depth="1"
+                />
+                <div v-else-if="reqField" class="unstructured">
+                  <span class="unstructured-label">类型</span>
+                  <code class="ptype">{{ fieldTypeLabel(reqField) }}</code>
+                  <span v-if="isFileField(reqField)" class="sft-tag info">文件 · {{ reqField.contentMediaType || 'binary' }}</span>
+                  <span v-for="(t, i) in fieldConstraintItems(reqField)" :key="i" class="sft-tag" :title="t.raw || t.label">{{ t.label }}</span>
+                  <span v-if="reqField.description" class="unstructured-desc">{{ reqField.description }}</span>
+                </div>
+                <div v-else class="notice">该 Content-Type 未声明 Schema 结构</div>
+                <SchemaExample
+                  v-if="reqMedia"
+                  :title="`请求示例 · ${reqContentType}`"
+                  :text="reqExample.text"
+                  :source="reqExample.source"
+                  :reason="reqExample.reason"
+                />
+              </template>
+              <div v-else class="notice">未声明请求体</div>
             </div>
           </el-tab-pane>
 
-          <el-tab-pane v-if="responses.length" label="响应状态" name="status">
-            <el-table :data="responses" size="small" border stripe>
-              <el-table-column prop="code" label="状态码" width="90" />
-              <el-table-column prop="description" label="说明" min-width="200" />
-              <el-table-column prop="schema" label="schema" width="160" />
-            </el-table>
+          <!-- ===================== 响应状态 ===================== -->
+          <el-tab-pane v-if="docSectionTabs.includes('status')" label="响应状态" name="status">
+            <div class="stable">
+              <div class="stable-head">
+                <span>状态码</span><span>说明</span><span>Content-Type</span><span>响应 Header</span>
+              </div>
+              <div
+                v-for="r in responses"
+                :key="r.status"
+                class="stable-row"
+                :class="{ active: r.status === respStatus, unresolved: r.unresolvable }"
+                @click="respStatus = r.status"
+              >
+                <span class="scell">
+                  <span class="scode" :class="`st-${statusType(r.status)}`">{{ r.status }}</span>
+                </span>
+                <span class="scell sdesc">
+                  <template v-if="r.unresolvable">
+                    引用无法解析：{{ shortRefName(r.ref) }}
+                  </template>
+                  <template v-else>{{ r.description || '—' }}</template>
+                </span>
+                <span class="scell sct">
+                  <template v-if="r.unresolvable">—</template>
+                  <template v-else-if="!r.mediaTypes.length"><span class="muted">无响应体</span></template>
+                  <template v-else>{{ r.mediaTypes.map((m) => m.contentType).join(', ') }}</template>
+                </span>
+                <span class="scell sct">
+                  <template v-if="!r.unresolvable && r.headers.length">{{ r.headers.length }} 个</template>
+                  <template v-else>—</template>
+                </span>
+              </div>
+            </div>
+
+            <!-- 选中状态码的响应详情 -->
+            <div v-if="respSelected" class="sec resp-detail">
+              <div class="rb-head">
+                <span class="sec-title">响应 · {{ respSelected.status }}</span>
+                <el-select
+                  v-if="respSelected.mediaTypes.length > 1"
+                  v-model="respContentType"
+                  size="small"
+                  class="rb-ct"
+                >
+                  <el-option v-for="m in respSelected.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
+                </el-select>
+                <span v-else-if="respContentType" class="rb-ct-text">{{ respContentType }}</span>
+                <span v-if="respMedia?.info.refName" class="rb-model">模型：<code>{{ respMedia.info.refName }}</code></span>
+              </div>
+              <div v-if="respSelected.description" class="rb-desc">{{ respSelected.description }}</div>
+
+              <!-- 响应 Header -->
+              <div v-if="respSelected.headers.length" class="headers">
+                <div class="headers-title">响应 Header</div>
+                <span v-for="h in respSelected.headers" :key="h.key" class="sft-tag header-tag" :title="h.description || h.typeText">
+                  <code>{{ h.name }}</code>{{ h.typeText ? ` · ${h.typeText}` : '' }}
+                </span>
+              </div>
+
+              <div v-if="respSelected.unresolvable" class="notice warn">响应引用无法解析：{{ shortRefName(respSelected.ref) }}</div>
+              <div v-else-if="respHasNoBody(respSelected)" class="notice muted">
+                该响应未声明内容（{{ respSelected.status === '204' ? '204 No Content' : '无响应体' }}）
+              </div>
+              <template v-else-if="respMedia">
+                <!-- 字段结构在「响应参数」子标签展示，此处只给引导，避免重复 -->
+                <div v-if="respMedia.field && !respIsUnstructured" class="notice muted resp-structure-hint">
+                  响应结构：<code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
+                  <span class="notice-sub">· 字段详情见「响应参数」</span>
+                </div>
+                <div v-else-if="respMedia.field" class="unstructured">
+                  <span class="unstructured-label">类型</span>
+                  <code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
+                  <span v-for="(t, i) in fieldConstraintItems(respMedia.field)" :key="i" class="sft-tag" :title="t.raw || t.label">{{ t.label }}</span>
+                  <span v-if="respMedia.field.description" class="unstructured-desc">{{ respMedia.field.description }}</span>
+                </div>
+                <div v-else class="notice">该响应未声明 Schema，不推测数据结构</div>
+                <SchemaExample
+                  v-if="respMedia"
+                  :title="`响应示例 · ${respSelected.status} · ${respContentType}`"
+                  :text="respExample.text"
+                  :source="respExample.source"
+                  :reason="respExample.reason"
+                />
+              </template>
+            </div>
           </el-tab-pane>
 
-          <el-tab-pane v-if="responseSchemaRawText" label="响应参数" name="schema">
-            <pre class="raw-block">{{ responseSchemaRawText }}</pre>
+          <!-- ===================== 响应参数 ===================== -->
+          <el-tab-pane v-if="docSectionTabs.includes('schema')" label="响应参数" name="schema">
+            <el-radio-group v-model="respStatus" size="small" class="resp-switch">
+              <el-radio-button v-for="r in responses" :key="r.status" :value="r.status">{{ r.status }}</el-radio-button>
+            </el-radio-group>
+            <div v-if="respSelected && !respSelected.unresolvable && respSelected.mediaTypes.length > 1" class="resp-ct-row">
+              <span class="muted">Content-Type：</span>
+              <el-radio-group v-model="respContentType" size="small">
+                <el-radio-button v-for="m in respSelected.mediaTypes" :key="m.contentType" :value="m.contentType">{{ m.contentType }}</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div v-if="respSelected?.unresolvable" class="notice warn">响应引用无法解析：{{ shortRefName(respSelected.ref) }}</div>
+            <div v-else-if="respSelected && respHasNoBody(respSelected)" class="notice muted">该响应无响应体</div>
+            <template v-else-if="respMedia">
+              <SchemaFieldTable
+                v-if="respMedia.field && !respIsUnstructured"
+                :node="respMedia.field"
+                mode="response"
+                :default-expand-depth="2"
+              />
+              <div v-else-if="respMedia.field" class="unstructured">
+                <span class="unstructured-label">类型</span>
+                <code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
+              </div>
+              <div v-else class="notice">该响应未声明 Schema，不推测数据结构</div>
+            </template>
           </el-tab-pane>
         </el-tabs>
-
+        <div v-else class="notice">该接口未声明参数、请求体与响应</div>
       </el-tab-pane>
 
       <el-tab-pane label="调试" name="debug">
@@ -252,12 +514,7 @@ async function copyCode(text: string): Promise<void> {
         <div class="code-card">
           <div class="code-head">
             <span class="code-lang">OpenAPI Operation</span>
-            <el-button
-              size="small"
-              text
-              :icon="CopyDocument"
-              @click="copyCode(operationJson)"
-            >复制</el-button>
+            <el-button size="small" text :icon="CopyDocument" @click="copyCode(operationJson)">复制</el-button>
           </div>
           <pre class="code-body">{{ operationJson }}</pre>
         </div>
@@ -269,12 +526,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">cURL</span>
-                <el-button
-                  size="small"
-                  text
-                  :icon="CopyDocument"
-                  @click="copyCode(scripts.curl)"
-                >复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.curl)">复制</el-button>
               </div>
               <pre class="code-body">{{ scripts.curl }}</pre>
             </div>
@@ -283,12 +535,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">Python requests</span>
-                <el-button
-                  size="small"
-                  text
-                  :icon="CopyDocument"
-                  @click="copyCode(scripts.python)"
-                >复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.python)">复制</el-button>
               </div>
               <pre class="code-body">{{ scripts.python }}</pre>
             </div>
@@ -297,12 +544,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">JavaScript fetch</span>
-                <el-button
-                  size="small"
-                  text
-                  :icon="CopyDocument"
-                  @click="copyCode(scripts.javascript)"
-                >复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.javascript)">复制</el-button>
               </div>
               <pre class="code-body">{{ scripts.javascript }}</pre>
             </div>
@@ -358,15 +600,223 @@ async function copyCode(text: string): Promise<void> {
 .detail-inner-tabs :deep(.el-tabs__content) {
   padding: var(--yao-api-space-lg);
 }
-.rb-block {
+
+/* ---- 区块 ---- */
+.sec {
+  margin-bottom: 18px;
+}
+.sec:last-child {
+  margin-bottom: 0;
+}
+.sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--yao-api-text);
+}
+.sec-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--yao-api-muted);
+  background: var(--yao-api-bg);
+  border-radius: 9px;
+  padding: 0 7px;
+  line-height: 17px;
+}
+.rb-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  margin-bottom: 8px;
 }
-.rb-note {
-  color: var(--el-text-color-secondary);
+.rb-ct {
+  width: 260px;
+}
+.rb-ct-text {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  color: var(--yao-api-subtext);
+  background: var(--yao-api-bg);
+  border: 1px solid var(--yao-api-border);
+  border-radius: 4px;
+  padding: 1px 8px;
+}
+.rb-model {
+  font-size: 12px;
+  color: var(--yao-api-muted);
+}
+.rb-model code,
+.header-tag code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  color: var(--yao-api-primary);
+}
+.rb-desc {
+  font-size: 13px;
+  color: var(--yao-api-subtext);
+  margin-bottom: 8px;
+}
+
+/* ---- 参数表：复用全局 .sft-* 统一六列样式（见 styles/schema-table.css）；.sft 自带边框 ---- */
+.sec > .sft {
+  margin-top: 6px;
+}
+.ptype {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--yao-api-primary);
+  background: var(--yao-api-primary-soft2);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.resp-structure-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ---- 响应状态表 ---- */
+.stable {
+  border: 1px solid var(--yao-api-border);
+  border-radius: var(--yao-api-radius);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.stable-head,
+.stable-row {
+  display: grid;
+  grid-template-columns: 72px minmax(180px, 2fr) minmax(160px, 1.6fr) 90px;
+  gap: 8px;
+  align-items: center;
+}
+.stable-head {
+  padding: 8px 12px;
+  background: var(--yao-api-bg);
+  border-bottom: 1px solid var(--yao-api-border);
+  color: var(--yao-api-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.stable-row {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--yao-api-border);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.stable-row:last-child {
+  border-bottom: none;
+}
+.stable-row:hover {
+  background: var(--yao-api-primary-soft2);
+}
+.stable-row.active {
+  background: var(--yao-api-primary-soft);
+  box-shadow: inset 3px 0 0 var(--yao-api-primary);
+}
+.stable-row.unresolved {
+  color: #d4860b;
+}
+.scell {
+  min-width: 0;
+  word-break: break-all;
+  font-size: 13px;
+  color: var(--yao-api-subtext);
+}
+.scode {
+  display: inline-block;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 10px;
+}
+.st-ok {
+  color: #18a058;
+  background: #e9f7ef;
+}
+.st-redirect {
+  color: #1677ff;
+  background: #e6f0ff;
+}
+.st-warn {
+  color: #d4860b;
+  background: #fff4e6;
+}
+.st-err {
+  color: #f04866;
+  background: #ffeeef;
+}
+.st-default {
+  color: #7b8794;
+  background: var(--yao-api-bg);
+}
+.resp-detail {
+  margin-top: 16px;
+}
+.headers {
+  margin-bottom: 8px;
+}
+.headers-title {
+  font-size: 12px;
+  color: var(--yao-api-muted);
+  margin-bottom: 2px;
+}
+.header-tag {
+  margin: 2px 6px 2px 0;
+}
+.resp-switch {
+  margin-bottom: 10px;
+}
+.resp-ct-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+/* ---- 提示 / 无结构类型 ---- */
+.notice {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--yao-api-subtext);
+  background: var(--yao-api-bg);
+  border: 1px dashed var(--yao-api-border);
+  border-radius: var(--yao-api-radius-sm);
+}
+.notice.warn {
+  color: #d4860b;
+  background: #fff4e6;
+  border-color: #f3d19e;
+}
+.notice.muted,
+.muted {
+  color: var(--yao-api-muted);
+}
+.notice-sub {
   font-size: 12px;
 }
+.unstructured {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--yao-api-border);
+  border-radius: var(--yao-api-radius);
+  font-size: 13px;
+}
+.unstructured-label {
+  color: var(--yao-api-muted);
+  font-size: 12px;
+}
+.unstructured-desc {
+  color: var(--yao-api-subtext);
+}
+
+/* ---- 代码块（Open / Script） ---- */
 .code-card {
   border: 1px solid var(--yao-api-border);
   border-radius: var(--yao-api-radius);

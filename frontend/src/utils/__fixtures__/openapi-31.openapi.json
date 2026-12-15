@@ -1,0 +1,42 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "OpenAPI 3.1 版本语义夹具", "version": "1.0.0" },
+  "paths": {
+    "/z": {
+      "get": {
+        "responses": { "200": { "description": "ok" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnySchema": {},
+      "PlainStr": { "type": "string" },
+      "TypeArrayNullable": { "type": ["string", "null"] },
+      "TypeArrayEnumExcludesNull": { "type": ["string", "null"], "enum": ["a"] },
+      "TypeArrayConstExcludesNull": { "type": ["string", "null"], "const": "fixed" },
+      "NullableKeywordIgnored": { "type": "string", "nullable": true },
+      "RefSiblingConjunction": { "$ref": "#/components/schemas/AnySchema", "type": "string" },
+      "RefSiblingNullableIgnored": { "$ref": "#/components/schemas/AnySchema", "nullable": true },
+      "RefSiblingEnum": { "$ref": "#/components/schemas/PlainStr", "enum": ["a"] },
+      "ChainB": { "$ref": "#/components/schemas/AnySchema", "type": ["string", "null"] },
+      "ChainA": { "$ref": "#/components/schemas/ChainB", "enum": ["a"] },
+      "ChainOk": { "$ref": "#/components/schemas/ChainB", "description": "仅注解" },
+      "OneOfExactlyOneNullable": { "oneOf": [{ "type": "string" }, { "type": ["integer", "null"] }] },
+      "OneOfTwoNullable": { "oneOf": [{ "type": ["string", "null"] }, { "type": ["integer", "null"] }] },
+      "OneOfOneNullableOneUnknown": { "oneOf": [{ "type": ["string", "null"] }, { "$ref": "#/components/schemas/Missing" }] },
+      "OneOfUnknownAndFalse": { "oneOf": [{ "$ref": "#/components/schemas/Missing" }, { "type": "string" }] },
+      "OneOfNoneNullable": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+      "ConstNull": { "const": null },
+      "ConstNotNull": { "const": "x" },
+      "Anchored": { "$anchor": "Foo", "type": "string" },
+      "RefToAnchor": { "$ref": "#Foo" },
+      "RefToWholeDoc": { "$ref": "#" },
+      "TypeOnlyProperties": { "properties": { "a": { "type": "string" } } },
+      "NotAny": { "not": {} },
+      "NotString": { "not": { "type": "string" } },
+      "AllOfMixed": { "allOf": [{ "type": ["string", "null"] }, { "enum": ["a", null] }] },
+      "AllOfExcludes": { "allOf": [{ "type": ["string", "null"] }, { "enum": ["a"] }] }
+    }
+  }
+}
