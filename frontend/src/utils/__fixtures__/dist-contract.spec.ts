@@ -17,6 +17,13 @@ describe('文档访问路径契约（/docs/yao-api/ 与 /yao-api/*）', () => {
     expect(cfg).not.toContain('/docs/yao-api-plus')
   })
 
+  it('Vite 开发代理的数据接口前缀固定为 /yao-api', () => {
+    const cfg = read('frontend/vite.config.ts')
+    expect(cfg).toMatch(/['"]\/yao-api['"]:\s*\{/)
+    expect(cfg).not.toContain('/yao-api-plus')
+    expect(cfg).not.toContain('/docs/yao-api-plus')
+  })
+
   it('内置前端 index.html 引用的资源均以 /docs/yao-api/ 开头且文件存在', () => {
     const index = read('yao_api_plus/ui/dist/index.html')
     expect(index).toContain('<title>yao-api-plus 文档</title>')

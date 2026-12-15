@@ -40,7 +40,7 @@ npm run dev        # http://localhost:5173
 
 ## 对接后端
 
-启动 FastAPI + yao-api-plus 服务层后，`vite.config.ts` 的 `/yao-api` 代理会把请求转发到后端（默认 `:8000`）。生产构建产物 `dist/` 由 yao_api_plus 包挂载到 `/docs/yao-api-plus`。
+启动 FastAPI + yao-api-plus 服务层后，`vite.config.ts` 的 `/yao-api` 代理会把请求转发到后端（默认 `:8000`）。生产构建产物 `dist/` 由 yao_api_plus 包挂载到 `/docs/yao-api`。
 
 ## 脚本
 
