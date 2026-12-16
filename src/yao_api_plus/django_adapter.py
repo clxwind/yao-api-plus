@@ -24,7 +24,7 @@ from .aggregate import fetch_remote_specs, merge_specs
 from .auth import AuthRateLimiter, parse_basic
 from .config import build_config
 from .paths import DEFAULT_MOUNT_PATH, data_file_path, internal_route_paths, normalize_mount_path
-from .security import apply_to
+from .security import apply_to, normalize_allowed_connect_origins
 from .spec import normalize_openapi
 
 
@@ -44,8 +44,11 @@ class YaoDjango:
         auth_username: Optional[str] = None,
         auth_rate_limit: bool = True,
         max_auth_failures: int = 50,
+        allowed_connect_origins: Optional[List[str]] = None,
     ) -> None:
         self.mount_path = normalize_mount_path(mount_path)
+        # 跨源调试白名单：仅接受明确的 http(s) Origin，加入文档页 CSP connect-src（默认同源）
+        self.allowed_connect_origins = normalize_allowed_connect_origins(allowed_connect_origins)
         self.doc_password = doc_password
         self.auth_username = auth_username
         # 鉴权仅在用户名与密码都设置时启用
@@ -67,6 +70,8 @@ class YaoDjango:
 
         self.custom_docs = self._load_custom_docs(custom_docs or [])
         self._spec = self._build_spec(spec, openapi_url, aggregation)
+        # 宿主 OpenAPI 文档地址（仅用于前端解析相对 servers），随 config.json 下发
+        self._openapi_url = openapi_url
 
     # ------------------------------------------------------------------ #
     def _resolve_dist(self, frontend_dist: Optional[str]) -> Path:
@@ -125,7 +130,7 @@ class YaoDjango:
 
         resp = JsonResponse({"detail": "Too Many Requests"}, status=429)
         resp["Retry-After"] = "60"
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         return resp
 
     def _authorized(self, request) -> bool:
@@ -152,14 +157,14 @@ class YaoDjango:
                 return self._too_many_requests()
         # 前端自己渲染登录页，不带 WWW-Authenticate，避免浏览器弹原生框
         resp = JsonResponse({"detail": "Unauthorized"}, status=401)
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         return resp
 
     def auth_view(self, request):
         from django.http import JsonResponse
 
         resp = JsonResponse({"required": self.auth_enabled, "type": "basic"})
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         return resp
 
     def openapi_view(self, request):
@@ -169,7 +174,7 @@ class YaoDjango:
         if forbidden is not None:
             return forbidden
         resp = JsonResponse(self._spec, json_dumps_params={"ensure_ascii": False, "indent": 2})
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
@@ -185,19 +190,32 @@ class YaoDjango:
             global_headers=self.global_headers,
             custom_docs=self.custom_docs,
             auth_enabled=self.auth_enabled,
+            # 部署前缀取自请求的脚本前缀（request.path 去掉 path_info），等价于 Django 的 script prefix
+            root_path=self._script_prefix(request),
+            openapi_url=self._openapi_url,
+            allowed_connect_origins=self.allowed_connect_origins,
         )
         resp = JsonResponse(cfg, json_dumps_params={"ensure_ascii": False, "indent": 2})
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         resp.headers.setdefault("Cache-Control", "no-store")
         return resp
+
+    @staticmethod
+    def _script_prefix(request) -> str:
+        """当前请求的部署前缀（SCRIPT_NAME），如 "/backend"；根部署返回 ""。"""
+        path, path_info = request.path, request.path_info
+        if path_info and path.endswith(path_info):
+            return path[: len(path) - len(path_info)]
+        from django.urls import get_script_prefix
+
+        return get_script_prefix().rstrip("/")
 
     def redirect_to_slash(self, request):
         """无末尾斜杠访问页面时重定向到带斜杠地址，保留查询参数与脚本前缀（SCRIPT_NAME）。"""
         from django.http import HttpResponseRedirect
-        from django.urls import get_script_prefix
 
         query = request.META.get("QUERY_STRING", "")
-        location = get_script_prefix() + self.mount_path.lstrip("/") + "/"
+        location = f"{self._script_prefix(request).rstrip('/')}{self.mount_path}/"
         if query:
             location += "?" + query
         return HttpResponseRedirect(location)
@@ -216,7 +234,7 @@ class YaoDjango:
         if not target.exists():
             raise Http404()
         resp = FileResponse(open(target, "rb"))  # noqa: SIM115 - FileResponse 负责关闭
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 

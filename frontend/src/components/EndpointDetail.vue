@@ -23,6 +23,7 @@ import {
 } from '@/utils/schema-parse'
 import type { ConstraintItem, FieldNode, ResolvedMediaType, ResolvedParameter, ResolvedResponse } from '@/utils/schema-parse'
 import { useDocStore } from '@/store/doc'
+import { appendPath, resolveAutomaticBaseUrl } from '@/utils/baseUrl'
 
 const props = defineProps<{ endpoint: Endpoint }>()
 const doc = useDocStore()
@@ -238,10 +239,20 @@ function respHasNoBody(r: ResolvedResponse): boolean {
 // ---- Open / Script 标签 ----
 const operationJson = computed(() => JSON.stringify(props.endpoint.operation, null, 2))
 
-const sampleBaseUrl = computed(
-  () => doc.spec?.servers?.[0]?.url ?? (typeof location !== 'undefined' ? location.origin : '')
+// 示例代码中的业务请求地址与调试区使用同一套解析规则（servers → 部署前缀 → 当前站点），挂载路径不参与
+const sampleBaseUrl = computed(() =>
+  resolveAutomaticBaseUrl({
+    spec: doc.spec,
+    pathItem: doc.spec?.paths?.[props.endpoint.path],
+    operation: props.endpoint.operation,
+    pageOrigin: typeof location !== 'undefined' ? location.origin : '',
+    rootPath: doc.config?.root_path ?? '',
+    openapiUrl: doc.config?.openapi_url
+  })
 )
-const sampleUrl = computed(() => `${sampleBaseUrl.value.replace(/\/+$/, '')}${props.endpoint.path}`)
+const sampleUrl = computed(() =>
+  sampleBaseUrl.value.url ? appendPath(sampleBaseUrl.value.url, props.endpoint.path) : props.endpoint.path
+)
 
 const scripts = computed(() => {
   const method = props.endpoint.method.toUpperCase()
@@ -594,8 +605,12 @@ async function copyCode(text: string): Promise<void> {
   margin-top: 4px;
   border-radius: var(--yao-api-radius);
 }
+/* 头部按卡片圆角裁切：border-card 选中项是不透明白底矩形，不裁切会盖住顶部圆角。
+   overflow 仅作用于 Tabs 头部（内部只有 Tab 项与滚动箭头，均在头部范围内），
+   不影响下级内容区与其他组件；EP 的焦点轮廓为 outline-offset: -2px，不会被裁切 */
 .detail-inner-tabs :deep(.el-tabs__header) {
   border-radius: var(--yao-api-radius) var(--yao-api-radius) 0 0;
+  overflow: hidden;
 }
 .detail-inner-tabs :deep(.el-tabs__content) {
   padding: var(--yao-api-space-lg);

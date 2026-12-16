@@ -172,6 +172,7 @@ yao-api-plus-serve --app myapp:app --dist ./frontend/dist
 | `--doc-username` | 关闭 | 文档登录用户名；需与 `--doc-password` 同时设置才开启登录 |
 | `--group-order` | 无 | 逗号分隔的分组顺序 |
 | `--dist` | 内置 `ui/dist` | 自定义前端构建产物目录 |
+| `--allow-origin` | 同源 | 允许在线调试跨源请求的目标源（可重复；仅接受 http(s) Origin，见「跨源调试白名单」） |
 | `--reload` | 关 | 热重载（开发用） |
 
 本地开发期可通过 `uv run` 运行：`uv run yao-api-plus-serve --app myapp:app` 或 `uv run python -m yao_api_plus.cli --app myapp:app`。
@@ -313,6 +314,62 @@ server {
 
 进程管理可用 `gunicorn -k uvicorn.workers.UvicornWorker -w 4 your_app:app`，或用 `yao-api-plus-serve` 配合 systemd/supervisor。
 
+### 反向代理带部署前缀（如 `/backend`）
+
+文档挂载路径与宿主应用的部署前缀是两个独立概念：`mount_path` 只负责文档工具自身的页面 / 静态资源 / 数据接口；部署前缀由**框架提供的标准信息**告知应用，再由 `config.json` 的 `root_path` 字段下发给前端，用于回退解析业务请求地址。不要从文档 URL 结构猜测前缀，也不要直接信任 `X-Forwarded-Prefix` 之类的请求头。
+
+nginx（剥离前缀转发，TLS 终止于代理）：
+
+```nginx
+location /backend/ {
+    proxy_pass http://127.0.0.1:8000/;           # 末尾 / 表示剥离 /backend 前缀
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+}
+```
+
+应用侧按框架标准方式声明部署前缀（无需修改 yao-api-plus 的任何参数）：
+
+| 框架 | 配置方式 | 前缀来源 |
+| --- | --- | --- |
+| FastAPI / ASGI | `uvicorn app:app --root-path /backend --proxy-headers`（或 `FastAPI(root_path="/backend")`） | 请求的 ASGI `root_path` |
+| Flask / WSGI | WSGI 服务器设置 `SCRIPT_NAME=/backend`（或 `ProxyFix(app, x_prefix=1)` 并由代理传 `X-Forwarded-Prefix`） | `request.script_root` |
+| Django | `FORCE_SCRIPT_NAME = "/backend"`（或 WSGI 服务器设置 `SCRIPT_NAME`） | 请求的脚本前缀 |
+
+配置正确后：文档页面、静态资源与数据接口均在外部前缀下可用；无末尾斜杠访问时返回**相对** `Location`（保留前缀与查询参数，不会被重定向到内部 http 地址）；`config.json` 按当前请求返回 `root_path`（`Cache-Control: no-store`，不同前缀之间不会互相污染）。未声明前缀时代理会丢失前缀、业务请求会打到错误的根路径——这是部署配置问题，本工具不做自动兼容。
+
+**跨源调试白名单 `allowed_connect_origins`**：文档页默认 CSP 为 `connect-src 'self'`，在线调试只能请求同源；OpenAPI `servers` 或手动 Base URL 指向其他源时，需在初始化时精确放行目标源（三端适配器参数一致，CLI 为可重复的 `--allow-origin https://api.example.com`）：
+
+```python
+YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhost:9000"])
+```
+
+白名单只接受明确的 `http(s)://host[:port]` Origin——通配符、路径、查询参数、用户名密码、空值或其他 CSP 语法一律报错（`ValueError`）；仅加入 `connect-src`，`script-src` 等其他指令不放宽，也不绕过目标服务的 CORS 或浏览器混合内容限制。放行后跨源请求在发送前会弹出确认并展示实际目标地址（所有跨源请求均需确认：Query / 请求体 / 自定义 Header 同样可能包含敏感数据）。注意**多个 CSP 响应头会同时生效（取交集）**：若要在反向代理层调整策略，必须 `proxy_hide_header Content-Security-Policy` 隐藏应用下发的头后再 `add_header` 完整策略，仅追加一个更宽松的头不会生效；优先使用应用层白名单而不是修改 CSP。
+
+### 调试业务请求地址（Base URL）解析
+
+在线调试的业务请求地址与文档挂载路径无关，按以下优先级解析（挂载路径不参与拼接）：
+
+1. 用户手动填写的有效 Base URL（完整 http(s) 地址或以 `/` 开头的路径；清空后恢复自动解析，按接口独立保留）；
+2. 当前 Operation 声明的 `servers` → 3. Path Item 声明的 `servers` → 4. OpenAPI 全局 `servers`（多个时稳定取第一个）；
+5. 未声明服务器时：浏览器 Origin + 宿主应用部署前缀（`root_path`）；
+6. 无部署前缀时：浏览器 Origin。
+
+以业务接口 `/api/v1/users` 为例：
+
+| 场景 | 请求目标 |
+| --- | --- |
+| 本地直接访问 `http://localhost:8000`，未声明 servers | `http://localhost:8000/api/v1/users` |
+| 部署前缀 `/backend`，未声明 servers | `https://example.com/backend/api/v1/users` |
+| 部署前缀 `/backend`，servers 声明 `/backend` | `https://example.com/backend/api/v1/users`（不重复拼接） |
+| servers 声明 `/v2` | `https://example.com/v2/api/v1/users` |
+| servers 声明 `https://api.example.com/v3` | `https://api.example.com/v3/api/v1/users` |
+| 手动 Base URL `http://localhost:9000/custom` | `http://localhost:9000/custom/api/v1/users` |
+| servers 含变量 `{scheme}://{host}/v3` | 按 `variables` 的 `default`（缺省取枚举首项）替换后请求 |
+
+规则细节：服务器地址可以是绝对地址、以 `/` 开头的根相对地址或普通相对地址，相对地址按**所属 OpenAPI 文档的来源**解析（主文档 = 宿主 `openapi_url`，即 Origin + 部署前缀；聚合的远程文档 = 拉取地址，发生重定向时以最终地址为准），而不是文档页面地址或内部转发地址；已声明部署路径的 servers 不会再拼接部署前缀；追加接口路径时保留服务器 URL 中的路径部分，避免重复斜杠；Server Variable 必须声明 `default`（缺少即视为无效声明，不会改用其他服务器或枚举值）；非 http(s)、嵌入用户名密码、含查询参数 / 片段的地址会**阻止发送并明确提示**。多服务聚合时，远程服务的全局 `servers` 会下沉到其 Path Item，并标记来源（`x-yao-api-source`，已脱敏去除凭证与查询参数），因此聚合接口同样按远程文档来源解析；远程文档未声明 servers 时**不会**继承主文档的全局 servers，而是阻止发送并提示手动设置 Base URL（拉取地址通常是内网地址）。同一 Path Item 来自多个服务时整体采用后者（Operation 与来源标记保持一致）。远程 servers 指向内网地址时浏览器通常无法直达，请手动填写 Base URL。
+
 ## 安全说明与部署边界
 
 ### 已实现的防护
@@ -335,7 +392,10 @@ server {
 - **浏览器存储按文档实例隔离**：调试区的全局 Header / Query 明文保存在浏览器 `localStorage`（跨会话保留），请勿在共用设备上保存真实长期凭证；文档登录凭证保存在 `sessionStorage`（关闭标签页即清除）。两者均以文档页面地址（协议 + 主机 + 完整部署路径，忽略 query / hash）作为实例标识，键格式为 `yao-api-plus:{实例标识}:{数据键}`：同源下不同挂载路径 / 反向代理路径的文档实例互不读取对方的凭证与全局参数；登出只清除当前实例的凭证。界面偏好（主题、侧栏折叠）同样按实例保存。
 - **文档凭证仅用于当前实例的内部数据请求**：登录凭证只会附加到当前实例的 `openapi.json` / `config.json` 请求，不会附加到在线调试的业务 API 请求，也不会发送给其他文档实例；业务请求的 `Authorization` 等头完全由用户在「全局参数设置」或接口参数中配置。未启用文档密码的实例不会发送任何文档认证信息。
 - **升级说明**：旧版本使用的无实例归属存储键（`yao-api-auth`、`yao-api-global-params`、`yao-api-ui-theme` 等）不会被读取、迁移或删除；升级后需重新登录并重新配置全局参数。
-- **跨域发送**：调试区可自由修改 Base URL，全局认证 Header 会随请求发送到目标域；目标与文档站点不同源时界面会提示，请确认目标可信。
+- **跨域发送**：跨源判断基于最终解析出的实际请求 URL（含 servers 自动选中的外部服务器与手动 Base URL）。目标与文档站点不同源时界面持续提示，且**所有跨源业务请求发送前都会弹出确认并展示实际目标地址**（Query、请求体、自定义 Header 同样可能包含敏感数据），取消则不发送。非 http(s)、嵌入用户名密码的目标一律拒绝。
+- **业务请求不跟随重定向**：在线调试以 `redirect: 'manual'` 发送，目标返回重定向时立即阻止并提示（浏览器只暴露 opaqueredirect，不披露 Location / 状态码 / 响应体），不会向下一跳发送任何请求或凭证，不自动重试，也不依赖浏览器移除 `Authorization`。文档页面自身的末尾斜杠重定向不受影响。
+- **跨源调试白名单**：文档页默认 `Content-Security-Policy` 为 `connect-src 'self'`，跨源调试请求会被浏览器拦截（无论目标服务的 CORS 配置如何）。需要时通过 `allowed_connect_origins` 精确放行目标源（仅接受 http(s) Origin，规范化与浏览器 `URL.origin` 一致：主机小写、省略默认端口 80 / 443、保留 IPv6 方括号；仅加入 `connect-src`，见「反向代理带部署前缀」）；前端在发送前检查目标源是否已放行，未放行时给出明确提示。本工具不新增后端请求代理，也不绕过 CORS / 混合内容限制。
+- **业务请求的 Cookie 与请求头**：在线调试对同源请求携带浏览器 Cookie 并接受 `Set-Cookie`（与 v0.2.1 一致，可直接调试 Cookie / Session 认证的同源接口）；跨源请求（含白名单目标）不携带浏览器 Cookie、不保存 `Set-Cookie`。用户在「全局参数设置」或接口参数中配置的 `Authorization` 等头始终按配置发送；未配置 `Accept` 时自动补充 `application/json, text/plain, */*`，用户配置的 `Accept` 优先。浏览器不支持 GET / HEAD 携带请求体，调试此类接口时会在发送前明确提示（不会显示为网络错误）。
 - **浏览器 Cookie 限制**：脚本无法通过 XHR/fetch 设置 `Cookie` 请求头，调试区的 Cookie 参数在浏览器中**不会被发送**（界面已提示）；需要验证 Cookie 请在文档站点域下设置真实 Cookie 或使用 API 调试工具 / 后端代理。
 - **X-Forwarded-For**：限速以直连客户端 IP 计数，反向代理场景需在宿主应用正确配置可信代理，否则所有请求可能被归为同一 IP。
 
@@ -346,7 +406,10 @@ server {
 - `prefixItems` 元组仅展示首元素；`not` / `if-then-else` / `contains` 仅提示查看 Open 原始定义。
 - 调试区无法区分「未填写」与「主动发送空字符串」；不支持「本次禁用全局 Header」；数组型 Query 参数为单输入框。
 - Script 代码生成（cURL / Python / JS）未注入参数与全局 Header；离线导出（Markdown / Word）尚未迁移到统一 Schema 解析层。
-- 实例级存储隔离只是命名空间隔离，**不是**同源页面之间的安全沙箱：同一源下的任何页面仍可读取整个 `localStorage` / `sessionStorage`（含其他实例的凭证与全局参数）；未新增凭证加密。反向代理前缀（`root_path` / `SCRIPT_NAME`）场景与原版 yao-api 同进程共存尚未完整验证，详见 `docs/mount-path-research.md`。
+- 实例级存储隔离只是命名空间隔离，**不是**同源页面之间的安全沙箱：同一源下的任何页面仍可读取整个 `localStorage` / `sessionStorage`（含其他实例的凭证与全局参数）；未新增凭证加密。
+- 跨源调试默认被文档页 CSP `connect-src 'self'` 拦截，需通过 `allowed_connect_origins` 放行（代理层追加更宽松的 CSP 头无效，多个 CSP 头取交集）；跨源目标还需自身允许 CORS。重定向响应不披露 Location / 状态码，用户需手动调整 Base URL。GET / HEAD 无法携带请求体（浏览器限制，界面会提示）。
+- 多服务聚合时若多个来源（含主文档）声明了同一个 Path Item，整体采用后者，前者该路径下的所有 Operation 会从文档中消失（不会产生错误的请求目标）；按方法合并需改造聚合结构，暂未实现。
+- 部署前缀必须按框架标准方式配置（见「反向代理带部署前缀」），代理剥离前缀但未告知应用的部署无法自动识别；原版 yao-api 同进程共存的综合验证尚未进行，详见 `docs/mount-path-research.md`。
 - 开发工具链（vite 5 / vitest 2 / happy-dom 15 / vue-tsc 2）存在需跨大版本升级才能修复的 npm 安全公告，仅影响开发期，不进入发布产物。
 
 完整的 Schema 特性支持矩阵见 [docs/schema-feature-matrix.md](docs/schema-feature-matrix.md)。

@@ -3,6 +3,8 @@
 > 状态：**Path-01 已实施统一挂载路径体系**（默认 `/docs/yao-api-plus/`，页面、静态资源与数据接口同路径，内置前端采用相对 base）。本文保留 Path-01 之前的调研结论作为背景记录；第 5 节中「阶段 A/B」的挂载路径解耦与数据前缀可配置目标已由统一挂载路径方案取代，「阶段 C」的 Path-02 事项（反代前缀、多实例隔离、与原版共存验证）仍待后续处理。当前契约以 README「路径契约」与 `tests/test_paths.py` 为准。
 >
 > Path-02A 补充：多实例的浏览器存储隔离已实现（`frontend/src/store/instanceStorage.ts`，键前缀 `yao-api-plus:{实例标识}:`），文档登录凭证不再跨实例串用；反向代理前缀下的 Base URL / `root_path` / `SCRIPT_NAME` 验证与原版共存综合验证仍属 Path-02B / 02C 范围。
+>
+> Path-02B 补充：反向代理部署前缀与业务 Base URL 解析已实现并经真实代理验证（`config.json` 下发 `root_path` / `openapi_url`，相对地址重定向，`frontend/src/utils/baseUrl.ts` 解析优先级与来源语义，聚合来源标记 `x-yao-api-source`），推荐配置与限制见 README「反向代理带部署前缀」「调试业务请求地址解析」。原版 yao-api 同进程共存综合验证仍属 Path-02C 范围。
 > 实验环境：FastAPI + Starlette 1.10 + 内置前端产物（vite 5.4.21 构建），Chrome 158 无头验证。
 
 ## 1. 结论速览

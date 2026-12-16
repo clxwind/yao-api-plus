@@ -1,5 +1,96 @@
-import { describe, expect, it } from 'vitest'
-import { mergeHeaders, buildTryUrl } from './request'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  RedirectBlockedError,
+  buildTryUrl,
+  buildRequestHeaders,
+  isAbortError,
+  isCrossOrigin,
+  isSensitiveHeader,
+  mergeHeaders,
+  sendRequest,
+  validateRequestUrl
+} from './request'
+
+const INPUT = { method: 'post' as const, baseUrl: 'http://a.test', path: '/api/v1/users', pathParams: {}, queryParams: { token: 't' }, headers: { 'X-Api-Key': 'k' }, body: '{"secret":1}' }
+const fetchReturning = (response: unknown) => {
+  const fetchMock = vi.fn().mockResolvedValue(response)
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+describe('sendRequest（fetch，禁止自动跟随重定向）', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('正常响应：以 redirect: manual 发送一次，保留原始响应', async () => {
+    const fetchMock = fetchReturning(new Response('{"ok":true}', { status: 200, statusText: 'OK', headers: { 'content-type': 'application/json' } }))
+    const res = await sendRequest(INPUT)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('http://a.test/api/v1/users?token=t')
+    expect(init.redirect).toBe('manual')
+    // 与 v0.2.1（axios/XHR 默认）一致：同源携带 Cookie 并接受 Set-Cookie，跨源不携带
+    expect(init.credentials).toBe('same-origin')
+    expect(init.headers.get('X-Api-Key')).toBe('k')
+    expect(init.headers.get('Accept')).toBe('application/json, text/plain, */*')
+    expect(res).toMatchObject({ status: 200, mock: false, data: { ok: true } })
+    expect(res.headers['content-type']).toBe('application/json')
+  })
+
+  it('目标返回重定向（opaqueredirect）→ 明确提示并阻止，不发送下一跳、不重试', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ type: 'opaqueredirect', status: 0, statusText: '', headers: new Headers() })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(sendRequest(INPUT)).rejects.toBeInstanceOf(RedirectBlockedError)
+    await expect(sendRequest(INPUT)).rejects.toThrow(/已阻止自动跟随/)
+    // 每次调用只发送一次原请求，没有任何发往下一跳的请求
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls.every(([u]) => u === 'http://a.test/api/v1/users?token=t')).toBe(true)
+  })
+
+  it('可见的 3xx 响应同样视为重定向阻止（不依赖浏览器是否披露 Location）', async () => {
+    fetchReturning(new Response('', { status: 302, headers: { location: 'http://b.test/next' } }))
+    await expect(sendRequest(INPUT)).rejects.toBeInstanceOf(RedirectBlockedError)
+  })
+
+  it('4xx / 5xx 不抛错，按原样展示', async () => {
+    fetchReturning(new Response('{"detail":"nope"}', { status: 404, statusText: 'Not Found' }))
+    const res = await sendRequest(INPUT)
+    expect(res.status).toBe(404)
+    expect(res.statusText).toBe('Not Found')
+    expect(res.data).toEqual({ detail: 'nope' })
+  })
+
+  it('Accept：未设置时补充 axios 默认值；用户显式配置（名称大小写不敏感）不被覆盖', () => {
+    expect(buildRequestHeaders({}).get('Accept')).toBe('application/json, text/plain, */*')
+    expect(buildRequestHeaders({ accept: 'text/plain' }).get('Accept')).toBe('text/plain')
+    expect(buildRequestHeaders({ ACCEPT: 'application/xml' }).get('Accept')).toBe('application/xml')
+    expect(buildRequestHeaders({ Accept: 'text/html' }).get('Accept')).toBe('text/html')
+  })
+
+  it('GET / HEAD 无请求体或空请求体时正常发送（空字符串视为无请求体）', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('{"ok":true}')))
+    vi.stubGlobal('fetch', fetchMock)
+    await sendRequest({ ...INPUT, method: 'get', body: undefined })
+    await sendRequest({ ...INPUT, method: 'get', body: '' })
+    await sendRequest({ ...INPUT, method: 'head', body: null })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls.every(([, init]) => init.body === null)).toBe(true)
+  })
+
+  it('GET / HEAD 实际携带请求体 → 发送前明确提示（非网络错误），不发起请求', async () => {
+    const fetchMock = fetchReturning(new Response('{}'))
+    await expect(sendRequest({ ...INPUT, method: 'get', body: '{"a":1}' })).rejects.toThrow(/GET \/ HEAD 请求携带请求体/)
+    await expect(sendRequest({ ...INPUT, method: 'head', body: new FormData() })).rejects.toThrow(/GET \/ HEAD/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('网络错误：统一提示且不透出底层异常细节；用户取消（AbortError）原样抛出', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(sendRequest(INPUT)).rejects.toThrow(/网络错误.*CORS.*CSP/)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError')))
+    const err = await sendRequest(INPUT).catch((e) => e)
+    expect(isAbortError(err)).toBe(true)
+  })
+})
 
 /**
  * 全局 Header 与局部 Header 的合并规则（集中实现，调试发送与预览共用）。
@@ -60,5 +151,37 @@ describe('buildTryUrl（预览与发送共用）', () => {
   it('未填写的 path 参数保留占位符（由调用方阻止发送）', () => {
     const url = buildTryUrl({ method: 'get', baseUrl: 'http://x', path: '/items/{id}', pathParams: {}, queryParams: {}, headers: {}, body: undefined })
     expect(url).toBe('http://x/items/{id}')
+  })
+
+  it('保留服务器 URL 中的路径部分，不产生重复斜杠 / 重复前缀', () => {
+    expect(buildTryUrl({ method: 'get', baseUrl: 'https://api.example.com/v3', path: '/api/v1/users', pathParams: {}, queryParams: {}, headers: {}, body: undefined })).toBe(
+      'https://api.example.com/v3/api/v1/users'
+    )
+    expect(buildTryUrl({ method: 'get', baseUrl: 'https://h/backend/', path: '/api/v1/users', pathParams: {}, queryParams: {}, headers: {}, body: undefined })).toBe(
+      'https://h/backend/api/v1/users'
+    )
+  })
+})
+
+describe('请求地址安全校验', () => {
+  it('仅接受 http / https，拒绝 javascript: / file: 与无法解析的地址', () => {
+    expect(validateRequestUrl('https://h/x')).toBeNull()
+    expect(validateRequestUrl('http://h:8000/x?y=1')).toBeNull()
+    expect(validateRequestUrl('javascript:alert(1)')).toMatch(/仅支持 http/)
+    expect(validateRequestUrl('file:///etc/passwd')).toMatch(/仅支持 http/)
+    expect(validateRequestUrl('localhost:9000/custom')).toMatch(/仅支持 http/)
+  })
+
+  it('跨源判断基于最终 URL 的协议 / 主机 / 端口', () => {
+    const origin = 'https://example.com'
+    expect(isCrossOrigin('https://example.com/backend/api', origin)).toBe(false)
+    expect(isCrossOrigin('http://example.com/api', origin)).toBe(true)
+    expect(isCrossOrigin('https://example.com:8443/api', origin)).toBe(true)
+    expect(isCrossOrigin('https://api.example.com/v3', origin)).toBe(true)
+  })
+
+  it('敏感 Header 判定与继承提示一致', () => {
+    for (const h of ['Authorization', 'authorization', 'X-Api-Key', 'api_key', 'Token', 'Cookie']) expect(isSensitiveHeader(h)).toBe(true)
+    for (const h of ['Accept', 'X-Tenant', 'Content-Type']) expect(isSensitiveHeader(h)).toBe(false)
   })
 })

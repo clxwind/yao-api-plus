@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
-import axios from 'axios'
-import type { UploadFile } from 'element-plus'
+import { ElMessageBox, type UploadFile } from 'element-plus'
 import { Delete } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import MethodBadge from './MethodBadge.vue'
-import { sendRequest, mockResponse, buildTryUrl, mergeHeaders, type TryResponse } from '@/api/request'
+import {
+  sendRequest,
+  mockResponse,
+  buildTryUrl,
+  mergeHeaders,
+  isAbortError,
+  isCrossOrigin,
+  isSensitiveHeader,
+  validateRequestUrl,
+  type TryResponse
+} from '@/api/request'
+import { baseUrlSourceLabel, resolveAutomaticBaseUrl, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
 import { isRef, generateExample } from '@/utils/schema'
 import {
   buildFieldNode,
@@ -45,8 +55,8 @@ interface ParamRow {
   inheritsGlobal: boolean
 }
 
-/** 敏感 Header：继承提示中不展示全局凭证值 */
-const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|x-api-key|api-key|api_key|token|x-auth-token|x-access-token|cookie|set-cookie)$/i
+/** 敏感 Header：继承提示中不展示全局凭证值（判定规则与跨源确认共用） */
+const isSensitive = (name: string) => isSensitiveHeader(name)
 
 function maskValue(v: string): string {
   if (!v) return ''
@@ -74,7 +84,7 @@ function buildRow(p: ResolvedParameter, globalHeaderNames: Set<string>): ParamRo
   if (defaultText) hintParts.push(`默认 ${defaultText}`)
   hintParts.push(...fieldConstraintItems(node).filter((c) => !c.label.startsWith('枚举')).map((c) => c.label))
   if (p.required) hintParts.push('必填')
-  const sensitive = p.in === 'header' && SENSITIVE_HEADER_RE.test(p.name)
+  const sensitive = p.in === 'header' && isSensitive(p.name)
   const inheritsGlobal = p.in === 'header' && globalHeaderNames.has(p.name.toLowerCase())
   let placeholder: string
   if (sensitive) placeholder = '未填写'
@@ -124,7 +134,7 @@ const globalOnlyHeaderRows = computed<GlobalRow[]>(() => {
   const opNames = new Set(headerRows.value.map((r) => r.param.name.toLowerCase()))
   return globalParams.headers
     .filter((g) => !opNames.has(g.name.toLowerCase()))
-    .map((g) => toGlobalRow(g, SENSITIVE_HEADER_RE.test(g.name)))
+    .map((g) => toGlobalRow(g, isSensitive(g.name)))
 })
 /** 接口未声明、仅来自全局配置的 Query 参数 */
 const globalOnlyQueryRows = computed<GlobalRow[]>(() => {
@@ -134,10 +144,11 @@ const globalOnlyQueryRows = computed<GlobalRow[]>(() => {
 /** 每个 Header 行对应的全局值（用于继承提示；敏感 Header 仅显示掩码） */
 function globalValueFor(name: string): GlobalRow | undefined {
   const g = globalParams.headers.find((x) => x.name.toLowerCase() === name.toLowerCase())
-  return g ? toGlobalRow(g, SENSITIVE_HEADER_RE.test(g.name)) : undefined
+  return g ? toGlobalRow(g, isSensitive(g.name)) : undefined
 }
 
 // ---- 表单状态（局部输入；留空 = 未填写） ----
+/** 用户手动设置的 Base URL：留空 = 自动解析（servers → 部署前缀 → 当前站点）；按接口独立保留 */
 const baseUrl = ref('')
 const requestPath = ref('')
 // 模拟响应开关：默认关闭（新打开的接口直接发真实请求）。
@@ -283,22 +294,36 @@ function mergeGlobalQuery(local: Record<string, string>): Record<string, string>
 }
 
 // ---- 预览最终 URL（与实际发送使用同一套收集逻辑） ----
+const pageOrigin = typeof location !== 'undefined' ? location.origin : ''
+/** Base URL 解析上下文：手动 > Operation / Path Item / 全局 servers > origin + 部署前缀 > origin；挂载路径不参与 */
+const baseUrlContext = computed<BaseUrlContext>(() => ({
+  spec: doc.spec,
+  pathItem: doc.spec?.paths?.[props.endpoint.path],
+  operation: props.endpoint.operation,
+  pageOrigin,
+  rootPath: doc.config?.root_path ?? '',
+  openapiUrl: doc.config?.openapi_url
+}))
+const automaticBase = computed(() => resolveAutomaticBaseUrl(baseUrlContext.value))
+const effectiveBase = computed(() => resolveEffectiveBaseUrl(baseUrlContext.value, baseUrl.value))
 const effectiveRequestPath = computed(() => {
   const p = requestPath.value.trim()
   return p.startsWith('/') ? p : `/${p}`
 })
 const previewQuery = computed(() => mergeGlobalQuery(pickSet(queryValues, queryRows.value)))
-const resolvedUrl = computed(() =>
-  buildTryUrl({
+const resolvedUrl = computed(() => {
+  const base = effectiveBase.value
+  if (!base.url) return ''
+  return buildTryUrl({
     method: props.endpoint.method,
-    baseUrl: baseUrl.value,
+    baseUrl: base.url,
     path: effectiveRequestPath.value,
     pathParams: pickSet(pathValues, pathRows.value),
     queryParams: previewQuery.value,
     headers: {},
     body: undefined
   })
-)
+})
 
 const responseBodyText = computed(() => {
   const d = response.value?.data
@@ -312,15 +337,16 @@ const responseBodyText = computed(() => {
 })
 
 /**
- * 跨域凭证提示：Base URL 可自由编辑，若目标与文档不同源，全局/局部认证 Header 将发送给其他域。
- * 浏览器通常会因 CORS 拦截响应，但请求（含凭证）仍可能已到达目标服务，需明确提示。
+ * 跨域凭证提示：基于最终解析后的实际请求 URL（含手动 Base URL 或 servers 自动选中的外部服务器）判断跨源，
+ * 若目标与文档不同源，全局/局部认证 Header 将发送给其他域。浏览器通常会因 CORS 拦截响应，
+ * 但请求（含凭证）仍可能已到达目标服务，需明确提示。
  */
 const crossOriginWarning = computed<string | null>(() => {
   const url = resolvedUrl.value
-  if (!url || typeof location === 'undefined') return null
+  if (!url || !pageOrigin) return null
   try {
     const target = new URL(url)
-    if (target.origin !== location.origin) {
+    if (isCrossOrigin(url, pageOrigin)) {
       return `目标服务 ${target.origin} 与文档站点不同源：请求将携带已填写的 Header 与全局认证参数发送到该域，请确认目标可信。`
     }
   } catch {
@@ -364,8 +390,8 @@ function resetForm(): void {
   response.value = null
   error.value = null
   warning.value = null
-  const servers = doc.spec?.servers
-  baseUrl.value = servers && servers.length ? servers[0].url : typeof location !== 'undefined' ? location.origin : ''
+  // 手动 Base URL 留空 → 自动解析（servers → 部署前缀 → 当前站点）
+  baseUrl.value = ''
 
   // 全部参数留空（含具有 default / example / enum / const 的参数）
   clearRecord(pathValues)
@@ -508,14 +534,54 @@ async function onSend(): Promise<void> {
   sending.value = true
   error.value = null
   response.value = null
+  // Base URL / 最终地址校验：无效或无法解析时阻止发送，不静默发送到其他目标
+  const base = effectiveBase.value
+  if (base.error || !base.url) {
+    error.value = base.error ?? '无法确定业务请求的 Base URL'
+    sending.value = false
+    return
+  }
   const input = {
     method: props.endpoint.method,
-    baseUrl: baseUrl.value,
+    baseUrl: base.url,
     path: effectiveRequestPath.value,
     pathParams: pickSet(pathValues, pathRows.value),
     queryParams: mergeGlobalQuery(pickSet(queryValues, queryRows.value)),
     headers: buildHeaders(),
     body: buildBody()
+  }
+  const finalUrl = buildTryUrl(input)
+  const invalid = validateRequestUrl(finalUrl)
+  if (invalid) {
+    error.value = invalid
+    sending.value = false
+    return
+  }
+  // 所有跨源业务请求（无论是否识别出敏感 Header：Query、请求体、自定义 Header 同样可能含敏感数据）
+  // 发送前明确展示实际目标地址并确认，不因自动解析服务器地址而无提示地发送
+  if (pageOrigin && isCrossOrigin(finalUrl, pageOrigin)) {
+    const targetOrigin = new URL(finalUrl).origin // 已通过 validateRequestUrl
+    // 文档页 CSP 仅放行同源与 allowed_connect_origins；未放行的源浏览器会直接拦截，提前给出明确提示
+    const allowed = doc.config?.allowed_connect_origins ?? []
+    if (!allowed.includes(targetOrigin)) {
+      error.value =
+        `目标源 ${targetOrigin} 未在文档页 CSP 白名单中，浏览器会拦截该请求（实际目标：${finalUrl}）。` +
+        '请在服务端 YaoAPI(allowed_connect_origins=[...]) 中放行该源，或改为同源目标。'
+      sending.value = false
+      return
+    }
+    const confirmed = await ElMessageBox.confirm(
+      `请求将发送到其他源：${finalUrl}。将携带已填写的 Header、Query 与请求体（可能包含凭证），请确认目标可信。`,
+      '跨源请求确认',
+      { confirmButtonText: '继续发送', cancelButtonText: '取消', type: 'warning' }
+    )
+      .then(() => true)
+      .catch(() => false)
+    if (!confirmed || isUnmounted || seq !== requestSeq) {
+      if (!isUnmounted && seq === requestSeq) sending.value = false
+      if (activeController === controller) activeController = null
+      return
+    }
   }
   try {
     const res = useMock.value
@@ -525,7 +591,7 @@ async function onSend(): Promise<void> {
     response.value = res
   } catch (e) {
     if (isUnmounted || seq !== requestSeq) return
-    if (axios.isCancel(e)) return
+    if (isAbortError(e)) return
     error.value = e instanceof Error ? e.message : String(e)
   } finally {
     if (!isUnmounted && seq === requestSeq) {
@@ -597,7 +663,14 @@ watch([bodyMode, rawType], () => {
     <!-- URL 栏 -->
     <div class="try-bar">
       <MethodBadge :method="endpoint.method" />
-      <el-input v-model="baseUrl" class="try-base" placeholder="Base URL" size="default" />
+      <el-input
+        v-model="baseUrl"
+        class="try-base"
+        :placeholder="automaticBase.url || 'Base URL（留空自动）'"
+        title="手动 Base URL 优先；留空则自动解析：接口 / 路径 / 全局 servers → origin + 部署前缀 → 当前站点"
+        clearable
+        size="default"
+      />
       <el-input v-model="requestPath" class="try-path" placeholder="/path" size="default" />
       <el-switch
         v-model="useMock"
@@ -611,7 +684,16 @@ watch([bodyMode, rawType], () => {
     </div>
     <div class="try-resolved">
       <span class="try-verb">{{ endpoint.method.toUpperCase() }}</span>
-      <code>{{ resolvedUrl }}</code>
+      <code>{{ resolvedUrl || effectiveBase.error || 'Base URL 无法解析' }}</code>
+      <el-tag
+        v-if="effectiveBase.url"
+        size="small"
+        effect="plain"
+        :type="effectiveBase.source === 'manual' ? 'warning' : 'info'"
+        title="Base URL 来源（手动设置优先；留空自动解析）"
+      >
+        {{ baseUrlSourceLabel(effectiveBase.source) }}
+      </el-tag>
     </div>
 
     <el-tabs v-if="availableParamTabs.length" v-model="paramTab" class="try-tabs" type="border-card">
@@ -838,8 +920,10 @@ watch([bodyMode, rawType], () => {
   margin-top: var(--yao-api-space-lg);
   border-radius: var(--yao-api-radius);
 }
+/* 与 EndpointDetail 二级 Tabs 相同：头部按卡片圆角裁切，仅作用于 Tabs 头部 */
 .try-tabs :deep(.el-tabs__header) {
   border-radius: var(--yao-api-radius) var(--yao-api-radius) 0 0;
+  overflow: hidden;
 }
 .try-tabs :deep(.el-tabs__content) {
   padding: var(--yao-api-space-lg);

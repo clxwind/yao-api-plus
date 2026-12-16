@@ -25,7 +25,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from flask import Blueprint, Response, request, send_from_directory
+from flask import Blueprint, Response, redirect, request, send_from_directory
 
 from .aggregate import fetch_remote_specs, merge_specs
 from .auth import AuthRateLimiter, parse_basic
@@ -38,7 +38,7 @@ from .paths import (
     internal_route_paths,
     normalize_mount_path,
 )
-from .security import apply_to
+from .security import apply_to, normalize_allowed_connect_origins
 from .spec import normalize_openapi
 
 
@@ -59,8 +59,11 @@ class YaoFlask:
         auth_username: Optional[str] = None,
         auth_rate_limit: bool = True,
         max_auth_failures: int = 50,
+        allowed_connect_origins: Optional[List[str]] = None,
     ) -> None:
         self.mount_path = normalize_mount_path(mount_path)
+        # 跨源调试白名单：仅接受明确的 http(s) Origin，加入文档页 CSP connect-src（默认同源）
+        self.allowed_connect_origins = normalize_allowed_connect_origins(allowed_connect_origins)
         self.doc_password = doc_password
         self.auth_username = auth_username
         # 鉴权仅在用户名与密码都设置时启用
@@ -80,6 +83,8 @@ class YaoFlask:
 
         self.custom_docs = self._load_custom_docs(custom_docs or [])
         self._spec = self._build_spec(spec, openapi_url, aggregation)
+        # 宿主 OpenAPI 文档地址（仅用于前端解析相对 servers），随 config.json 下发
+        self._openapi_url = openapi_url
 
         mp = self.mount_path
         self._check_route_conflicts(flask_app)
@@ -91,7 +96,7 @@ class YaoFlask:
                 json.dumps({"required": self.auth_enabled, "type": "basic"}),
                 mimetype="application/json",
             )
-            apply_to(resp.headers)
+            apply_to(resp.headers, self.allowed_connect_origins)
             return resp
 
         @bp.route(data_file_path(mp, "openapi.json"))
@@ -100,7 +105,7 @@ class YaoFlask:
             if forbidden is not None:
                 return forbidden
             resp = Response(self._spec_json(), mimetype="application/json")
-            apply_to(resp.headers)
+            apply_to(resp.headers, self.allowed_connect_origins)
             resp.headers.setdefault("Cache-Control", "no-store")
             return resp
 
@@ -110,8 +115,21 @@ class YaoFlask:
             if forbidden is not None:
                 return forbidden
             resp = Response(self._config_json(), mimetype="application/json")
-            apply_to(resp.headers)
+            apply_to(resp.headers, self.allowed_connect_origins)
             resp.headers.setdefault("Cache-Control", "no-store")
+            return resp
+
+        # 无末尾斜杠访问页面 → 带斜杠地址：相对 Location（SCRIPT_NAME 前缀 + 挂载路径 + 查询参数），
+        # 不依赖请求 scheme / Host，避免 HTTPS 反向代理之后被重定向到内部 http 地址
+        @bp.route(mp, methods=["GET"])
+        def redirect_to_slash():
+            location = f"{request.script_root.rstrip('/')}{mp}/"
+            if request.query_string:
+                location += "?" + request.query_string.decode("latin-1")
+            resp = redirect(location, code=308)
+            # 保持相对 Location，不由 Werkzeug 按内部环境补全为绝对地址
+            resp.autocorrect_location_header = False
+            apply_to(resp.headers, self.allowed_connect_origins)
             return resp
 
         # 页面与静态资源：精确的数据接口规则优先于 <path:filename>（Werkzeug 按规则特异性匹配）
@@ -125,7 +143,7 @@ class YaoFlask:
             else:
                 # SPA 兜底：未知路径回退到 index.html
                 resp = send_from_directory(str(self.dist), "index.html")
-            apply_to(resp.headers)
+            apply_to(resp.headers, self.allowed_connect_origins)
             return resp
 
         flask_app.register_blueprint(bp)
@@ -216,7 +234,7 @@ class YaoFlask:
             mimetype="application/json",
         )
         resp.headers["Retry-After"] = "60"
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         return resp
 
     def _challenge(self):
@@ -232,7 +250,7 @@ class YaoFlask:
             status=401,
             mimetype="application/json",
         )
-        apply_to(resp.headers)
+        apply_to(resp.headers, self.allowed_connect_origins)
         return resp
 
     def _spec_json(self) -> str:
@@ -246,6 +264,10 @@ class YaoFlask:
                 global_headers=None,
                 custom_docs=self.custom_docs,
                 auth_enabled=self.auth_enabled,
+                # 部署前缀取自 WSGI SCRIPT_NAME（request.script_root），按当前请求获取（需在请求上下文内）
+                root_path=request.script_root,
+                openapi_url=self._openapi_url,
+                allowed_connect_origins=self.allowed_connect_origins,
             ),
             ensure_ascii=False,
             indent=2,

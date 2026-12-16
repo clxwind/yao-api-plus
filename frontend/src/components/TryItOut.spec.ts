@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
 import TryItOut from './TryItOut.vue'
 import { sendRequest } from '@/api/request'
 import type { TryRequestInput } from '@/api/request'
@@ -258,6 +258,108 @@ describe('TryItOut · 文档登录凭证与业务请求凭证分离', () => {
     await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
     expect(lastInput().headers['Authorization']).toBe('Bearer user-global-token')
     expect(JSON.stringify(lastInput())).not.toContain('doc-password')
+  })
+})
+
+describe('TryItOut · 业务 Base URL 解析与跨源凭证确认', () => {
+  const echo = () => endpointOf('/schema-tests/params/echo', 'get')
+  const ORIGIN = window.location.origin // happy-dom: http://localhost:3000
+  const baseInput = (w: TryWrapper) => w.find('.try-base input')
+  const send = async (w: TryWrapper) => {
+    await w.find('.try-bar .el-button--primary').trigger('click')
+  }
+
+  it('未声明 servers：默认当前站点 + 部署前缀（config.root_path），占位符显示自动地址', async () => {
+    const { wrapper, doc } = await mountTry(echo())
+    doc.config = { root_path: '/backend' }
+    await wrapper.vm.$nextTick()
+    expect(baseInput(wrapper).attributes('placeholder')).toBe(`${ORIGIN}/backend`)
+    await send(wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().baseUrl).toBe(`${ORIGIN}/backend`)
+    expect(wrapper.find('.try-resolved .el-tag').text()).toBe('部署前缀回退')
+  })
+
+  it('手动 Base URL 优先；清空后恢复自动解析', async () => {
+    const { wrapper } = await mountTry(echo())
+    // 同源手动地址（避免触发跨源确认，跨源场景另测）
+    await baseInput(wrapper).setValue(`${ORIGIN}/custom`)
+    expect(wrapper.find('.try-resolved .el-tag').text()).toBe('手动设置')
+    await send(wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().baseUrl).toBe(`${ORIGIN}/custom`)
+    await baseInput(wrapper).setValue('')
+    expect(wrapper.find('.try-resolved .el-tag').text()).toBe('当前站点')
+    await send(wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
+    expect(lastInput().baseUrl).toBe(ORIGIN)
+  })
+
+  it('无效 Base URL 阻止发送并明确提示（不会静默发往其他目标）', async () => {
+    const { wrapper } = await mountTry(echo())
+    await baseInput(wrapper).setValue('localhost:9000/custom')
+    await send(wrapper)
+    await wrapper.vm.$nextTick()
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(wrapper.find('.el-alert--error').text()).toContain('Base URL 无效')
+    expect(wrapper.find('.try-resolved code').text()).toContain('Base URL 无效')
+  })
+
+  it('servers 自动选中外部服务器（源已在 CSP 白名单）：所有跨源请求发送前确认并展示实际地址，取消则不发送，确认后按用户配置的凭证发送', async () => {
+    const { wrapper, gp } = await mountTry(echo())
+    gp.add({ name: 'Authorization', value: 'Bearer user-token', type: 'header' })
+    const doc2 = useDocStore()
+    doc2.spec = { ...(demo as unknown as Record<string, unknown>), servers: [{ url: 'https://api.example.com/v3' }] } as unknown as OpenAPISpec
+    doc2.config = { allowed_connect_origins: ['https://api.example.com'] }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.try-resolved .el-tag').text()).toBe('全局 servers')
+
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    await send(wrapper)
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled())
+    expect(String(confirm.mock.calls[0][0])).toContain('https://api.example.com/v3/schema-tests/params/echo')
+    expect(sendMock).not.toHaveBeenCalled()
+
+    confirm.mockResolvedValue({ value: '', action: 'confirm' } as never)
+    await send(wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().baseUrl).toBe('https://api.example.com/v3')
+    expect(lastInput().headers['Authorization']).toBe('Bearer user-token')
+    confirm.mockRestore()
+  })
+
+  it('跨源但目标源不在 CSP 白名单：发送前明确阻止（不弹确认、不发送）；同源携带敏感 Header：不弹确认直接发送', async () => {
+    const a = await mountTry(echo())
+    const doc2 = useDocStore()
+    doc2.spec = { ...(demo as unknown as Record<string, unknown>), servers: [{ url: 'https://api.example.com/v3' }] } as unknown as OpenAPISpec
+    await a.wrapper.vm.$nextTick()
+    const confirm = vi.spyOn(ElMessageBox, 'confirm')
+    await send(a.wrapper)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(a.wrapper.find('.el-alert--error').text()).toContain('CSP 白名单')
+    expect(a.wrapper.find('.el-alert--error').text()).toContain('https://api.example.com/v3')
+
+    const b = await mountTry(echo())
+    b.gp.add({ name: 'Authorization', value: 'Bearer same-origin', type: 'header' })
+    await send(b.wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+    expect(confirm).not.toHaveBeenCalled()
+    expect(lastInput().headers['Authorization']).toBe('Bearer same-origin')
+    confirm.mockRestore()
+  })
+
+  it('跨源且无敏感 Header 也需确认（Query / 请求体可能含敏感数据）', async () => {
+    const { wrapper } = await mountTry(echo())
+    const doc2 = useDocStore()
+    doc2.spec = { ...(demo as unknown as Record<string, unknown>), servers: [{ url: 'https://api.example.com/v3' }] } as unknown as OpenAPISpec
+    doc2.config = { allowed_connect_origins: ['https://api.example.com'] }
+    await wrapper.vm.$nextTick()
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue({ value: '', action: 'confirm' } as never)
+    await send(wrapper)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(confirm).toHaveBeenCalledTimes(1)
+    confirm.mockRestore()
   })
 })
 

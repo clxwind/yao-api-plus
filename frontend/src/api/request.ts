@@ -1,11 +1,14 @@
-import axios from 'axios'
-import type { AxiosError } from 'axios'
 import type { HttpMethod } from '@/types/openapi'
+import { appendPath, isHttpUrl } from '@/utils/baseUrl'
 
 // Try-It-Out 的请求执行层：
-// - sendRequest：真实请求（走 axios，validateStatus 不抛错以便展示 4xx/5xx）
+// - sendRequest：真实请求（fetch；4xx/5xx 也作为响应展示；redirect: 'manual' 禁止自动跟随重定向）
 // - mockResponse：当无后端时用响应 schema 合成示例，便于离线演示
 // 两者返回统一的 TryResponse，UI 无需关心来源。
+//
+// 重定向安全：业务请求不自动跟随重定向（不发送下一跳、不重试、不依赖浏览器移除 Authorization），
+// 请求体、Query 与自定义凭证都不会在未经确认的情况下发往其他目标；浏览器对 redirect: 'manual'
+// 只暴露 opaqueredirect（无 Location / 状态码 / 响应体），界面明确提示。
 
 export interface TryResponse {
   status: number
@@ -74,13 +77,35 @@ export function mergeHeaders(
 export const PROTOCOL_HEADER_LOWER = new Set(['content-type', 'content-length', 'accept-encoding', 'host', 'connection'])
 
 // 将 path 参数替换、query 拼接为最终 URL（供发送与预览复用）
+/** 敏感 Header 名称：跨源发送前需要明确确认 */
+export const SENSITIVE_HEADER_RE = /^(authorization|proxy-authorization|x-api-key|api-key|api_key|token|x-auth-token|x-access-token|cookie|set-cookie)$/i
+
+export function isSensitiveHeader(name: string): boolean {
+  return SENSITIVE_HEADER_RE.test(name)
+}
+
+/** 基于最终解析后的实际请求 URL 判断是否跨源（协议、主机、端口任一不同即为跨源） */
+export function isCrossOrigin(url: string, pageOrigin: string): boolean {
+  try {
+    return new URL(url).origin !== pageOrigin
+  } catch {
+    return true
+  }
+}
+
+/** 发送前校验最终请求地址：仅接受 http(s)，无效地址阻止发送 */
+export function validateRequestUrl(url: string): string | null {
+  if (!isHttpUrl(url)) return `请求地址无效（仅支持 http / https）：${url}`
+  return null
+}
+
 export function buildTryUrl(input: TryRequestInput): string {
   let path = input.path
   for (const [k, v] of Object.entries(input.pathParams)) {
     if (v !== '') path = path.replace(`{${k}}`, encodeURIComponent(v))
   }
-  const base = input.baseUrl.replace(/\/+$/, '')
-  const url = `${base}${path}`
+  // 保留 Base URL 中的路径部分（如 https://api.example.com/v3），避免重复斜杠
+  const url = appendPath(input.baseUrl, path)
   const qs = Object.entries(input.queryParams)
     .filter(([, v]) => v !== '' && v != null)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
@@ -88,13 +113,44 @@ export function buildTryUrl(input: TryRequestInput): string {
   return qs ? `${url}?${qs}` : url
 }
 
-function normalizeHeaders(h: unknown): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (h && typeof h === 'object') {
-    for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
-      out[k] = Array.isArray(v) ? v.join(', ') : String(v)
-    }
+/** 请求是否因用户取消（AbortController）而中止 */
+export function isAbortError(e: unknown): boolean {
+  return e instanceof DOMException ? e.name === 'AbortError' : (e as { name?: string } | null)?.name === 'AbortError'
+}
+
+/** 重定向被阻止时的错误（浏览器不提供 Location / 状态码 / 响应内容） */
+export class RedirectBlockedError extends Error {
+  constructor(url: string) {
+    super(
+      `目标返回了重定向，已阻止自动跟随（避免请求体、Query 与自定义凭证发往下一跳）。` +
+        `浏览器不会披露 Location；如需访问下一跳，请确认目标可信后手动调整 Base URL 重新发送。原请求：${url}`
+    )
+    this.name = 'RedirectBlockedError'
   }
+}
+
+/** 与原 axios 默认值一致的 Accept（用户未显式配置时补充，不覆盖用户设置） */
+export const DEFAULT_ACCEPT = 'application/json, text/plain, */*'
+
+/** 是否实际携带请求体（空字符串视为无请求体） */
+export function hasRequestBody(body: TryRequestInput['body']): boolean {
+  if (body == null) return false
+  if (typeof body === 'string') return body.length > 0
+  return true // FormData / File
+}
+
+/** 构造请求头：用户配置优先（名称大小写不敏感），未设置 Accept 时补充原 axios 默认值 */
+export function buildRequestHeaders(headers: Record<string, string>): Headers {
+  const h = new Headers(headers)
+  if (!h.has('accept')) h.set('Accept', DEFAULT_ACCEPT)
+  return h
+}
+
+function normalizeHeaders(h: Headers): Record<string, string> {
+  const out: Record<string, string> = {}
+  h.forEach((v, k) => {
+    out[k] = v
+  })
   return out
 }
 
@@ -112,45 +168,56 @@ export async function sendRequest(
   signal?: AbortSignal
 ): Promise<TryResponse> {
   const url = buildTryUrl(input)
+  // fetch 规范禁止 GET / HEAD 携带请求体（会抛 TypeError）；XHR 也会忽略该请求体，并非原样发送。
+  // 明确提示而不是显示为普通网络错误；无请求体或空请求体的 GET / HEAD 不受影响。
+  if ((input.method === 'get' || input.method === 'head') && hasRequestBody(input.body)) {
+    throw new Error(
+      '浏览器不支持 GET / HEAD 请求携带请求体（当前请求体非空，实际也不会被发送）；请改用 POST 等方法或清空请求体。'
+    )
+  }
   const start = performance.now()
-  let res
+  let res: Response
   try {
-    res = await axios.request({
-      url,
+    res = await fetch(url, {
       method: input.method,
-      headers: input.headers,
-      data: input.body,
+      headers: buildRequestHeaders(input.headers),
+      body: hasRequestBody(input.body) ? input.body : null,
       signal,
-      // 不抛错，4xx/5xx 也作为响应展示
-      validateStatus: () => true,
-      // 保留原始字符串，避免 axios 自动 JSON 解析后再 stringify 失真
-      transformResponse: [(d: unknown) => d]
+      // 禁止自动跟随重定向：不发送下一跳请求，不自动重试
+      redirect: 'manual',
+      // 与 v0.2.1（axios/XHR 默认 withCredentials=false）一致：同源请求携带浏览器 Cookie 并接受 Set-Cookie，
+      // 跨源请求（含白名单目标）不携带 Cookie、不保存 Set-Cookie；用户显式配置的 Authorization 等头不受影响
+      credentials: 'same-origin'
     })
   } catch (e) {
-    if (axios.isCancel(e)) {
+    if (isAbortError(e)) {
       throw e
     }
-    const err = e as AxiosError
     const durationMs = Math.round(performance.now() - start)
     const ex = new Error(
-      err.code === 'ERR_NETWORK'
-        ? `网络错误：无法连接 ${url}（请确认后端已启动，或在调试区开启「模拟响应」）`
-        : err.message
+      `网络错误：无法连接 ${url}（请确认目标可达；跨源目标还需目标服务允许 CORS，且其源已在文档页 CSP 白名单中；也可在调试区开启「模拟响应」）`
     )
     ;(ex as Error & { durationMs?: number }).durationMs = durationMs
     throw ex
   }
   const durationMs = Math.round(performance.now() - start)
+  // redirect: 'manual' 下浏览器只给出 opaqueredirect（status 0），不披露 Location / 状态码 / 响应体
+  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+    const ex = new RedirectBlockedError(url)
+    ;(ex as Error & { durationMs?: number }).durationMs = durationMs
+    throw ex
+  }
+  // 读取原始文本，避免自动 JSON 解析后再 stringify 失真
+  const rawText = await res.text()
   return {
     status: res.status,
     statusText: res.statusText,
     headers: normalizeHeaders(res.headers),
-    data: tryParse(res.data),
+    data: tryParse(rawText),
     durationMs,
     mock: false
   }
 }
-
 const STATUS_TEXT: Record<number, string> = {
   200: 'OK',
   201: 'Created',

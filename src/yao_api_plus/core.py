@@ -19,6 +19,9 @@
         doc_password="yao123",   # 可选：与 doc_username 成对设置才开启登录
         custom_docs=[{"name": "更新日志", "file": "docs/changelog.md"}],
         aggregation=[{"name": "用户服务", "url": "http://user-svc/openapi.json"}],
+        # 可选：在线调试需要跨源请求（OpenAPI servers / 手动 Base URL 指向其他源）时，
+        # 精确放行目标源；仅接受 http(s) Origin，默认同源
+        allowed_connect_origins=["https://api.example.com"],
     )
 
     # 仅当你想用自己 build 的前端时才传 frontend_dist（相对/绝对路径均可）：
@@ -44,7 +47,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
@@ -60,16 +63,20 @@ from .paths import (
     is_under_mount,
     normalize_mount_path,
 )
-from .security import apply_to
+from .security import apply_to, normalize_allowed_connect_origins
 from .spec import normalize_openapi
 
 
 class _SecureStaticFiles(StaticFiles):
-    """给 SPA 静态资源统一追加安全响应头（CSP 等）。"""
+    """给 SPA 静态资源统一追加安全响应头（CSP 等，含实例级 connect-src 白名单）。"""
+
+    def __init__(self, *args, allowed_connect_origins: Optional[List[str]] = None, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._origins = allowed_connect_origins or []
 
     async def get_response(self, path: str, scope) -> "StaticFiles":  # type: ignore[name-defined]
         resp = await super().get_response(path, scope)
-        apply_to(resp.headers)
+        apply_to(resp.headers, self._origins)
         return resp
 
 
@@ -91,6 +98,7 @@ class YaoAPI:
         doc_username: Optional[str] = None,
         auth_rate_limit: bool = True,
         max_auth_failures: int = 50,
+        allowed_connect_origins: Optional[List[str]] = None,
     ) -> None:
         self.app = app
         # 规范化：允许有无末尾斜杠；非法或存在安全歧义的路径直接报错
@@ -117,6 +125,8 @@ class YaoAPI:
         self.group_order = group_order
         self.global_headers = global_headers
         self.custom_docs = self._load_custom_docs(custom_docs or [])
+        # 跨源调试白名单：仅接受明确的 http(s) Origin，加入文档页 CSP connect-src（默认同源）
+        self.allowed_connect_origins = normalize_allowed_connect_origins(allowed_connect_origins)
         # 曾警告过的「被静态挂载覆盖的业务路由」集合（避免每次请求重复刷日志）
         self._warned_shadowed: set = set()
 
@@ -227,13 +237,18 @@ class YaoAPI:
                 ", ".join(key),
             )
 
-    def _get_config(self) -> Dict[str, Any]:
+    def _get_config(self, root_path: Optional[str] = None) -> Dict[str, Any]:
         return build_config(
             title=self.title,
             group_order=self.group_order,
             global_headers=self.global_headers,
             custom_docs=self.custom_docs,
             auth_enabled=self.auth_enabled,
+            # 部署前缀取自 ASGI scope 的 root_path（uvicorn --root-path / FastAPI(root_path=...)），
+            # 按当前请求获取，不读取客户端自定义头，也不从 URL 结构猜测
+            root_path=root_path,
+            openapi_url=self.openapi_url,
+            allowed_connect_origins=self.allowed_connect_origins,
         )
 
     # ------------------------------------------------------------------ #
@@ -257,7 +272,7 @@ class YaoAPI:
 
         def _json(body, status_code: int = 200) -> JSONResponse:
             resp = JSONResponse(body, status_code=status_code, headers=no_cache)
-            apply_to(resp.headers)  # 统一安全头
+            apply_to(resp.headers, self.allowed_connect_origins)  # 统一安全头（含实例级 CSP）
             return resp
 
         def _client_ip(req: Request) -> str:
@@ -305,7 +320,17 @@ class YaoAPI:
             forbidden = _require_auth(request)
             if forbidden is not None:
                 return forbidden
-            return _json(self._get_config())
+            return _json(self._get_config(root_path=request.scope.get("root_path", "")))
+
+        def redirect_to_slash(request: Request) -> Response:
+            """无末尾斜杠访问页面 → 带斜杠地址。使用**相对** Location（部署前缀 + 挂载路径 + 查询参数），
+            不依赖请求的 scheme / Host，避免在 HTTPS 反向代理之后被重定向到内部 http 地址。"""
+            location = f"{request.scope.get('root_path', '').rstrip('/')}{self.mount_path}/"
+            if request.url.query:
+                location += "?" + request.url.query
+            resp = RedirectResponse(location, status_code=307)
+            apply_to(resp.headers, self.allowed_connect_origins)
+            return resp
 
         # 内部数据接口注册在挂载路径之下（精确路径，先于静态挂载注册）；
         # include_in_schema=False：只是 yao-api-plus 的内部契约，不混进 FastAPI 原生 /docs
@@ -324,13 +349,19 @@ class YaoAPI:
             methods=["GET"],
             include_in_schema=False,
         )
+        # 无末尾斜杠的页面地址：显式相对重定向（先于静态挂载注册，优先于 StaticFiles 的绝对地址重定向）
+        self.app.add_api_route(
+            self.mount_path,
+            redirect_to_slash,
+            methods=["GET"],
+            include_in_schema=False,
+        )
 
     def _mount_ui(self, dist: Path) -> None:
-        # 静态资源与 SPA 入口挂在 mount_path 下；无末尾斜杠访问目录时 StaticFiles 自动
-        # 307 重定向到带斜杠地址（保留查询参数与请求路径前缀）
+        # 静态资源与 SPA 入口挂在 mount_path 下（无末尾斜杠访问由上方显式重定向路由处理）
         self.app.mount(
             self.mount_path,
-            _SecureStaticFiles(directory=str(dist), html=True),
+            _SecureStaticFiles(directory=str(dist), html=True, allowed_connect_origins=self.allowed_connect_origins),
             name="yao_docs",
         )
 

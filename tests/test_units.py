@@ -237,9 +237,10 @@ def test_merge_specs_keeps_error_service_tag():
 def test_fetch_remote_specs_tolerates_failure(monkeypatch=None):
     # 用假 client 替换 httpx.Client，验证「单个失败不影响其余」与错误标记
     class _Resp:
-        def __init__(self, data, ok=True):
+        def __init__(self, data, ok=True, url=None):
             self._data = data
             self._ok = ok
+            self.url = url
 
         def raise_for_status(self):
             if not self._ok:
@@ -259,9 +260,13 @@ def test_fetch_remote_specs_tolerates_failure(monkeypatch=None):
             return False
 
         def get(self, url):
-            if url.endswith("fail"):
+            if "/fail" in url:
                 raise RuntimeError("dns")
-            return _Resp({"openapi": "3.1.0", "info": {"title": url}, "paths": {"/ok": {}}})
+            # 模拟重定向后的最终地址（去掉查询串后追加 /final）
+            return _Resp(
+                {"openapi": "3.1.0", "info": {"title": url}, "paths": {"/ok": {}}},
+                url=url.split("?")[0] + "/final",
+            )
 
     # 兼容直跑（无 monkeypatch 参数）与 pytest（传入 monkeypatch fixture）
     target = monkeypatch if monkeypatch is not None else None
@@ -273,10 +278,17 @@ def test_fetch_remote_specs_tolerates_failure(monkeypatch=None):
         mock.patch.object(agg_mod.httpx, "Client", _Client).start()
 
     specs = agg_mod.fetch_remote_specs(
-        [{"name": "ok", "url": "http://a/openapi.json"}, {"name": "fail", "url": "http://a/fail"}]
+        [
+            {"name": "ok", "url": "http://user:pw@a/openapi.json?token=secret"},
+            {"name": "fail", "url": "http://a/fail?token=secret"},
+        ]
     )
-    assert specs[0]["info"]["title"] == "http://a/openapi.json"
-    assert specs[1]["__yao_error__"] == "dns"
+    assert specs[0]["info"]["title"] == "http://user:pw@a/openapi.json?token=secret"
+    # 来源标记记录重定向后的最终文档地址，且不泄露凭证 / 查询参数
+    assert specs[0]["__yao_source__"] == {"name": "ok", "url": "http://a/openapi.json/final"}
+    # 错误信息只含异常类型与脱敏地址，不透出原始 URL 中的令牌
+    assert specs[1]["__yao_error__"] == "RuntimeError（http://a/fail）"
+    assert "secret" not in str(specs[1]) and "pw" not in str(specs[1])
 
 
 # ---------------------------------------------------------------------- #

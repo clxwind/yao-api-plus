@@ -171,6 +171,13 @@ export interface ResponseObject {
   $ref?: string
 }
 
+/** OpenAPI Server Object（服务器地址可含 {variable} 占位，由 variables 的默认值替换） */
+export interface ServerObject {
+  url: string
+  description?: string
+  variables?: Record<string, { enum?: string[]; default?: string; description?: string }>
+}
+
 export interface OperationObject {
   tags?: string[]
   summary?: string
@@ -184,7 +191,7 @@ export interface OperationObject {
   callbacks?: Record<string, unknown>
   deprecated?: boolean
   security?: Record<string, string[]>[]
-  servers?: { url: string; description?: string }[]
+  servers?: ServerObject[]
   /** 接口排序扩展：优先 x-yao-api-order，兼容标准 x-order */
   'x-yao-api-order'?: number
   'x-order'?: number
@@ -205,7 +212,9 @@ export interface PathItemObject {
   trace?: OperationObject
   /** PathItem 级参数，会被 Operation 级同名同位置参数覆盖 */
   parameters?: (ParameterObject | ReferenceObject)[]
-  servers?: { url: string; description?: string }[]
+  servers?: ServerObject[]
+  /** 聚合来源（后端合并远程 spec 时标记）：用于按所属 OpenAPI 文档来源解析相对服务器地址 */
+  'x-yao-api-source'?: { name?: string; url: string }
 }
 
 export interface TagObject {
@@ -237,7 +246,7 @@ export interface OpenAPISpec {
     license?: { name?: string; url?: string }
     termsOfService?: string
   }
-  servers?: { url: string; description?: string; variables?: Record<string, unknown> }[]
+  servers?: ServerObject[]
   paths: Record<string, PathItemObject>
   components?: ComponentsObject
   tags?: TagObject[]
@@ -287,4 +296,10 @@ export interface DocConfig {
   auth_enabled?: boolean
   // 自定义 Markdown 文档页列表。
   custom_docs?: CustomDoc[]
+  // 宿主应用部署前缀（反向代理场景如 "/backend"，根部署为 ""），按当前请求由后端下发
+  root_path?: string
+  // 宿主 OpenAPI 文档地址（相对路径按应用根解析，也可为绝对 URL），用于解析相对 servers
+  openapi_url?: string | null
+  // 文档页 CSP connect-src 已放行的跨源目标（规范化后的 Origin），用于发送前提示
+  allowed_connect_origins?: string[]
 }

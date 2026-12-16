@@ -108,6 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="自定义前端构建产物目录（默认用包内置 ui/dist）",
     )
+    p.add_argument(
+        "--allow-origin",
+        action="append",
+        default=None,
+        metavar="ORIGIN",
+        help="允许在线调试跨源请求的目标源（可重复，如 https://api.example.com）；"
+        "仅接受 http(s) Origin，仅放行文档页 CSP 的 connect-src，默认同源",
+    )
     p.add_argument("--reload", action="store_true", help="开启热重载（开发用）")
     return p
 
@@ -134,6 +142,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         doc_password=args.doc_password,
         doc_username=args.doc_username,
         aggregation=aggregation,
+        allowed_connect_origins=args.allow_origin,
     )
 
     try:
