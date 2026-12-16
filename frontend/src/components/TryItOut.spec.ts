@@ -185,9 +185,9 @@ describe('TryItOut · 模拟模式默认值与状态保留', () => {
     await vi.waitFor(() => expect(wrapper.find('.try-resp-head').exists()).toBe(true))
     // 模拟响应才会显示「模拟」标签；真实请求不显示
     expect(wrapper.find('.try-resp-head .el-tag').exists()).toBe(false)
-    // mock 响应头（x-yao-api-mock）由 mockResponse 注入；真实请求的响应头来自 sendRequest（此处为空）
+    // mock 响应头（x-yaodoc-mock）由 mockResponse 注入；真实请求的响应头来自 sendRequest（此处为空）
     const headers = wrapper.find('.try-headers')
-    if (headers.exists()) expect(headers.text()).not.toContain('x-yao-api-mock')
+    if (headers.exists()) expect(headers.text()).not.toContain('x-yaodoc-mock')
   })
 
   it('默认模式改变不会自动发送请求：挂载后无任何网络调用，需用户点击「发送」', async () => {

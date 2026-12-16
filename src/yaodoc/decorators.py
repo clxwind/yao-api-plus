@@ -1,11 +1,11 @@
 """FastAPI 接入注解：为接口 / 分组设置文档内排序。
 
-对应设计文档「接口排序注解 @yao.order」。前端 ``normalizeSpec`` 已按
+对应设计文档中的接口排序注解。前端 ``normalizeSpec`` 已按
 ``x-yao-api-order``（兼容标准 ``x-order``）与 ``group_order`` 配置排序；本模块只
 负责让 FastAPI 用户能便捷地把排序写进 spec。
 
 接口排序：
-    from yao_api_plus import order
+    from yaodoc import order
 
     @app.get("/orders", **order(1))
     def list_orders(): ...
@@ -18,7 +18,7 @@ FastAPI 会把它合并进该接口 operation 的顶层扩展字段。
         {"name": "订单", "x-yao-api-order": 1, "description": "..."},
         {"name": "支付", "x-yao-api-order": 2},
     ]
-前端会按 ``x-yao-api-order`` 排序分组；也可用 YaoAPI 的 ``group_order=[...]`` 配置。
+前端会按 ``x-yao-api-order`` 排序分组；也可用 YaoDoc 的 ``group_order=[...]`` 配置。
 """
 
 from typing import Any, Dict

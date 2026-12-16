@@ -8,15 +8,15 @@
 // 复用 resolveDocsBase：按浏览器实际访问的文档地址自动识别，无需任何配置参数。
 // 所有实例级持久化数据统一经本模块读写，键格式为：
 //
-//     yao-api-plus:{实例标识}:{数据键}
-//     例：yao-api-plus:http://127.0.0.1:8000/api-reference/:auth
+//     yaodoc:{实例标识}:{数据键}
+//     例：yaodoc:http://127.0.0.1:8000/api-reference/:auth
 //
-// - 前缀 `yao-api-plus:` 与原版 yao-api 的键（`yao-api-auth` 等）互不冲突，也不会读写其数据；
-// - 旧版本（无实例归属）的固定键不读取、不迁移、不主动删除；
+// - 前缀 `yaodoc:` 与原版 yao-api 的键（`yao-api-auth` 等）及旧名称 yao-api-plus 的实例命名空间数据互不冲突，也不会读写其数据；
+// - 旧版本（无实例归属）的固定键及旧名称 yao-api-plus 的数据不读取、不迁移、不主动删除；
 // - 这里只做命名空间隔离，不是同源页面之间的安全沙箱：同一源下的任何页面仍可访问整个存储。
 import { resolveDocsBase } from '@/api/docsBase'
 
-export const STORAGE_NAMESPACE = 'yao-api-plus'
+export const STORAGE_NAMESPACE = 'yaodoc'
 
 /** 当前页面 URL（非浏览器环境回退为占位地址，保证函数可纯计算） */
 function currentPageUrl(): string {
@@ -37,7 +37,7 @@ export function instanceStoragePrefix(pageUrl: string = currentPageUrl()): strin
   return `${STORAGE_NAMESPACE}:${instanceId(pageUrl)}:`
 }
 
-/** 实例级存储键：`yao-api-plus:{实例标识}:{key}` */
+/** 实例级存储键：`yaodoc:{实例标识}:{key}` */
 export function instanceStorageKey(key: string, pageUrl: string = currentPageUrl()): string {
   return `${instanceStoragePrefix(pageUrl)}${key}`
 }

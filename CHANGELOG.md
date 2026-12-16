@@ -1,8 +1,35 @@
 # 更新日志
 
-本文件记录 yao-api-plus 各版本的功能新增、体验优化与问题修复，遵循[语义化版本](https://semver.org/lang/zh-CN/)。
+本文件记录 YaoDoc（原名 yao-api-plus）各版本的功能新增、体验优化与问题修复。版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-yao-api-plus 基于 MIT 协议开源项目 **yao-api 0.1.2** 二次开发，独立版本从 0.2.0 开始。保留原项目版权声明及历史更新记录。
+YaoDoc 基于 MIT 协议开源项目 **yao-api 0.1.2** 二次开发，独立版本从 0.2.0 开始。保留原项目版权声明及历史更新记录。
+
+## [0.4.0] - 2026-12-17
+
+本版本将产品由 yao-api-plus 正式更名为 YaoDoc，并包含破坏性兼容变更。升级前请阅读下方迁移指引。
+
+### 破坏性兼容变更
+
+- PyPI 分发名称由 `yao-api-plus` 改为 `yaodoc`，Python 导入名称与 CLI 命令统一为 `yaodoc`。
+- FastAPI 入口类由 `YaoAPI` 改为 `YaoDoc`。
+- 默认文档挂载路径由 `/docs/yao-api-plus/` 改为 `/yaodoc/`。
+- 浏览器存储命名空间发生变化，旧全局参数与主题等数据不会自动迁移。
+- 不提供旧发行名称、旧 Python 导入包、`YaoAPI` 类别名、旧 CLI、旧默认路径或旧存储命名空间的自动兼容入口。
+
+### 迁移指引
+
+- 升级时请先卸载旧依赖 `yao-api-plus`，再安装 `yaodoc`，不要同时安装。
+- 将导入改为 `from yaodoc import YaoDoc`，并将 `YaoAPI` 替换为 `YaoDoc`。
+- CLI 使用 `yaodoc main:app`；原有 `--app` 参数继续可用。
+- 将文档地址与书签迁移为 `/yaodoc/`。
+- 升级后需重新登录并重新配置全局参数；旧浏览器存储数据不会自动迁移或删除。
+
+### 保持不变
+
+- 现有功能、Logo、favicon、配色与整体视觉保持不变。
+- `YaoFlask`、`YaoDjango` 与 `order` 装饰器保持不变。
+- 自定义 `mount_path` 继续支持。
+- 既有公开 OpenAPI 扩展字段保持不变。
 
 ## [0.3.0] - 2026-12-16
 

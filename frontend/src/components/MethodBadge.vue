@@ -34,7 +34,7 @@ const COLOR_MAP: Record<string, string> = {
   font-weight: 600;
   line-height: 1;
   color: #fff;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
   letter-spacing: 0.5px;
 }
 </style>

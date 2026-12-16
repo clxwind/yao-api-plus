@@ -23,7 +23,7 @@ async function onSubmit(): Promise<void> {
   <div class="login-wrap">
     <div class="login-card">
       <div class="login-brand">
-        <span class="login-logo">yao-api-plus</span>
+        <span class="login-logo">YaoDoc</span>
         <span class="login-brand-text">API 文档</span>
       </div>
 
@@ -73,7 +73,7 @@ async function onSubmit(): Promise<void> {
         </el-button>
       </el-form>
 
-      <div class="login-foot">yao-api-plus · REST API 文档中心</div>
+      <div class="login-foot">YaoDoc · REST API 文档中心</div>
     </div>
   </div>
 </template>
@@ -86,16 +86,16 @@ async function onSubmit(): Promise<void> {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(1100px 560px at 50% -12%, var(--yao-api-primary-soft), transparent 60%),
-    var(--yao-api-bg);
+    radial-gradient(1100px 560px at 50% -12%, var(--yaodoc-primary-soft), transparent 60%),
+    var(--yaodoc-bg);
   transition: background 0.2s ease;
 }
 .login-card {
   width: 384px;
   max-width: 92%;
-  background: var(--yao-api-panel);
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius-lg);
+  background: var(--yaodoc-panel);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius-lg);
   padding: 34px 30px 24px;
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.08);
   transition: background 0.2s ease, border-color 0.2s ease;
@@ -109,24 +109,24 @@ async function onSubmit(): Promise<void> {
 .login-logo {
   font-weight: 700;
   color: #fff;
-  background: var(--yao-api-primary);
+  background: var(--yaodoc-primary);
   border-radius: 6px;
   padding: 3px 10px;
   font-size: 16px;
 }
 .login-brand-text {
   font-size: 14px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .login-title {
   font-size: 20px;
   font-weight: 700;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   margin: 0 0 4px;
 }
 .login-sub {
   font-size: 13px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   margin: 0 0 22px;
 }
 .login-err {
@@ -140,6 +140,6 @@ async function onSubmit(): Promise<void> {
   margin-top: 18px;
   text-align: center;
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 </style>

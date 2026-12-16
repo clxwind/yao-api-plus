@@ -17,7 +17,7 @@ import re
 from typing import List, Tuple
 
 #: 默认挂载路径（页面、静态资源与内部数据接口共用）
-DEFAULT_MOUNT_PATH = "/docs/yao-api-plus"
+DEFAULT_MOUNT_PATH = "/yaodoc"
 
 #: 内部数据接口文件名（挂载路径下固定）
 DATA_FILES: Tuple[str, ...] = ("auth.json", "openapi.json", "config.json")
@@ -38,7 +38,7 @@ def normalize_mount_path(mount_path: object) -> str:
     非法字符，统一抛出 ``ValueError``。
     """
     if not isinstance(mount_path, str) or not mount_path.strip():
-        raise ValueError(f"mount_path 必须是非空字符串（如 '/docs/yao-api-plus'），收到：{mount_path!r}")
+        raise ValueError(f"mount_path 必须是非空字符串（如 '/yaodoc'），收到：{mount_path!r}")
     if "://" in mount_path or mount_path.startswith("//"):
         raise ValueError(f"mount_path 必须是应用内的路径，不能是完整 URL：{mount_path!r}")
     if not mount_path.startswith("/"):

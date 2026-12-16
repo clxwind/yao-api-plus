@@ -1,4 +1,4 @@
-"""yao-api-plus 核心模块单测（auth / spec / aggregate / config）。
+"""YaoDoc 核心模块单测（auth / spec / aggregate / config）。
 
 不依赖 Flask/Django/FastAPI，纯函数级测试，可 `uv run pytest` 或 `uv run python tests/test_units.py` 运行。
 
@@ -13,10 +13,17 @@ import base64
 import copy
 import sys
 
-from yao_api_plus import aggregate as agg_mod
-from yao_api_plus import auth as auth_mod
-from yao_api_plus import config as cfg_mod
-from yao_api_plus import spec as spec_mod
+from yaodoc import aggregate as agg_mod
+from yaodoc import auth as auth_mod
+from yaodoc import config as cfg_mod
+from yaodoc import spec as spec_mod
+
+
+def test_legacy_public_alias_is_not_exported():
+    """YaoDoc 不保留 YaoAPI 可调用别名。"""
+    import yaodoc
+
+    assert not hasattr(yaodoc, "YaoAPI")
 
 
 # ---------------------------------------------------------------------- #
@@ -71,21 +78,21 @@ def test_normalize_strips_only_tool_internal_routes_by_exact_path():
         "openapi": "3.1.0",
         "info": {"title": "T"},
         "paths": {
-            "/docs/yao-api-plus/auth.json": {"get": {}},
-            "/docs/yao-api-plus/openapi.json": {"get": {}},
-            "/docs/yao-api-plus/config.json": {"get": {}},
+            "/yaodoc/auth.json": {"get": {}},
+            "/yaodoc/openapi.json": {"get": {}},
+            "/yaodoc/config.json": {"get": {}},
             "/real": {"get": {}},
-            "/docs/yao-api-plus/late-business": {"get": {}},  # 位于挂载路径下的业务接口：不得被前缀误删
-            "/docs/yao-api-plus-other": {"get": {}},  # 相似前缀但不是子路径，不得误删
+            "/yaodoc/late-business": {"get": {}},  # 位于挂载路径下的业务接口：不得被前缀误删
+            "/yaodoc-other": {"get": {}},  # 相似前缀但不是子路径，不得误删
         },
     }
 
-    from yao_api_plus.paths import internal_route_paths
+    from yaodoc.paths import internal_route_paths
 
-    out = spec_mod.normalize_openapi(spec, internal_paths=internal_route_paths("/docs/yao-api-plus"))
-    assert set(out["paths"]) == {"/real", "/docs/yao-api-plus/late-business", "/docs/yao-api-plus-other"}
+    out = spec_mod.normalize_openapi(spec, internal_paths=internal_route_paths("/yaodoc"))
+    assert set(out["paths"]) == {"/real", "/yaodoc/late-business", "/yaodoc-other"}
     # 不污染入参
-    assert "/docs/yao-api-plus/auth.json" in spec["paths"]
+    assert "/yaodoc/auth.json" in spec["paths"]
 
 
 def test_normalize_without_internal_paths_keeps_everything():
@@ -181,7 +188,7 @@ def test_normalize_does_not_mutate_input_nested():
     spec = {
         "openapi": "3.1.0",
         "info": {"title": "T"},
-        "paths": {"/docs/yao-api-plus/x": {"get": {}}, "/real": {"post": {"requestBody": {"content": {}}}}},
+        "paths": {"/yaodoc/x": {"get": {}}, "/real": {"post": {"requestBody": {"content": {}}}}},
     }
     snapshot = copy.deepcopy(spec)
     out = spec_mod.normalize_openapi(spec)
@@ -374,7 +381,7 @@ def test_security_apply_to_sets_headers():
             self.d.setdefault(k, v)
 
     h = _H()
-    cfg_mod_security = __import__("yao_api_plus.security", fromlist=["apply_to"])
+    cfg_mod_security = __import__("yaodoc.security", fromlist=["apply_to"])
     cfg_mod_security.apply_to(h)
     assert h.d.get("X-Content-Type-Options") == "nosniff"
     assert "Content-Security-Policy" in h.d
@@ -382,7 +389,7 @@ def test_security_apply_to_sets_headers():
 
 
 def test_parse_aggregation():
-    from yao_api_plus import cli as cli_mod
+    from yaodoc import cli as cli_mod
 
     assert cli_mod.parse_aggregation(None) is None
     assert cli_mod.parse_aggregation([]) is None
@@ -397,11 +404,11 @@ def test_parse_aggregation():
 
 
 def test_import_app_resolves_module_from_cwd(tmp_path=None, monkeypatch=None):
-    """yao-api-plus-serve 与 uvicorn 一致：'module:attr' 可引用当前工作目录下的应用模块。"""
+    """yaodoc 与 uvicorn 一致：'module:attr' 可引用当前工作目录下的应用模块。"""
     import os
     import tempfile
 
-    from yao_api_plus import cli as cli_mod
+    from yaodoc import cli as cli_mod
 
     workdir = str(tmp_path) if tmp_path else tempfile.mkdtemp()
     with open(os.path.join(workdir, "yao_cli_demo_app.py"), "w", encoding="utf-8") as f:

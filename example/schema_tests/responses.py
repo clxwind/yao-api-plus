@@ -132,7 +132,7 @@ def headers(response: Response) -> Item:
 
 @router.get("/text", summary="纯文本响应", response_class=PlainTextResponse, responses={200: {"description": "纯文本", "content": {"text/plain": {"schema": {"type": "string"}, "example": "hello"}}}})
 def text() -> PlainTextResponse:
-    return PlainTextResponse("hello from yao-api-plus")
+    return PlainTextResponse("hello from YaoDoc")
 
 
 @router.get("/binary", summary="二进制响应 / 文件下载", response_class=Response, responses={200: {"description": "二进制内容", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}})

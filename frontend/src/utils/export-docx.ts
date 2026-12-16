@@ -210,7 +210,7 @@ function buildDocument(
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: `由 yao-api-plus 导出 · ${date}`, italics: true, color: '909399' })]
+      children: [new TextRun({ text: `由 YaoDoc 导出 · ${date}`, italics: true, color: '909399' })]
     })
   )
 

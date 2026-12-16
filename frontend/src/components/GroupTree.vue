@@ -154,7 +154,7 @@ function onCollapse(data: any): void {
 }
 .tree-title {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   padding: 4px 12px 8px;
   letter-spacing: 1px;
 }
@@ -166,18 +166,18 @@ function onCollapse(data: any): void {
   align-items: center;
   gap: 4px;
   padding: 9px 10px;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
   cursor: pointer;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   font-weight: 600;
   transition: background 0.15s;
 }
 .group-head:hover {
-  background: var(--yao-api-primary-soft2);
+  background: var(--yaodoc-primary-soft2);
 }
 .caret {
   flex: none;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   transition: transform 0.18s ease, color 0.15s ease;
 }
 .caret.open {
@@ -198,16 +198,16 @@ function onCollapse(data: any): void {
   align-items: center;
   gap: 8px;
   padding: 8px 10px 8px 16px;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
   cursor: pointer;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   transition: background 0.15s, color 0.15s;
 }
 .mgmt-node:hover {
-  background: var(--yao-api-primary-soft2);
+  background: var(--yaodoc-primary-soft2);
 }
 .mgmt-node.active {
-  background: var(--yao-api-primary-soft);
+  background: var(--yaodoc-primary-soft);
   color: var(--el-color-primary);
 }
 .mgmt-icon {
@@ -223,16 +223,16 @@ function onCollapse(data: any): void {
 
 /* el-tree 节点内容样式（覆盖默认 hover / 选中色，统一到主题令牌） */
 .ep-tree {
-  --el-tree-node-hover-bg-color: var(--yao-api-primary-soft2);
+  --el-tree-node-hover-bg-color: var(--yaodoc-primary-soft2);
   background: transparent;
 }
 .ep-tree :deep(.el-tree-node__content) {
   height: auto;
   padding: 6px 8px;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
 }
 .ep-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
-  background: var(--yao-api-primary-soft);
+  background: var(--yaodoc-primary-soft);
 }
 .tree-node {
   display: flex;
@@ -244,7 +244,7 @@ function onCollapse(data: any): void {
 .group-label {
   flex: 1;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -253,8 +253,8 @@ function onCollapse(data: any): void {
   flex: none;
   margin-left: 8px;
   font-size: 12px;
-  color: var(--yao-api-muted);
-  background: var(--yao-api-bg);
+  color: var(--yaodoc-muted);
+  background: var(--yaodoc-bg);
   border-radius: 10px;
   padding: 0 8px;
   min-width: 22px;
@@ -270,7 +270,7 @@ function onCollapse(data: any): void {
 .node-summary {
   font-size: 13px;
   line-height: 1.4;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -278,7 +278,7 @@ function onCollapse(data: any): void {
 .node-path {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 11.5px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -1,6 +1,6 @@
 # Schema 特性覆盖矩阵
 
-本矩阵列出 yao-api-plus 文档前端涉及的 OpenAPI / JSON Schema 特性、对应的演示接口或测试夹具、自动化测试位置、当前文档展示支持情况与已知限制。
+本矩阵列出 YaoDoc 文档前端涉及的 OpenAPI / JSON Schema 特性、对应的演示接口或测试夹具、自动化测试位置、当前文档展示支持情况与已知限制。
 
 - **演示接口**：`example/schema_tests/`（「测试 · xxx」分组）或业务分组，均由 FastAPI/Pydantic 真实生成 OpenAPI。
 - **fixture**：`frontend/src/utils/__fixtures__/`

@@ -1,7 +1,7 @@
 """演示应用挂载路径回归测试。
 
-背景：项目曾经历路径体系调整（固定 /docs/yao-api/ + /yao-api/*，再到统一的 /docs/yao-api-plus）。
-本测试锁定当前契约：演示应用挂在 /docs/yao-api-plus/，页面引用的静态资源均为相对路径并能在
+背景：项目曾经历路径体系调整（固定 /docs/yao-api/ + /yao-api/*，再到统一的 /yaodoc）。
+本测试锁定当前契约：演示应用挂在 /yaodoc/，页面引用的静态资源均为相对路径并能在
 挂载路径下访问，内部数据接口位于同一挂载路径下，不再注册 /yao-api/* 路由，宿主原生文档不受影响。
 """
 
@@ -17,11 +17,11 @@ pytest.importorskip("example.main", reason="演示应用仅存在于仓库内")
 
 import example.main as demo  # noqa: E402
 
-import yao_api_plus  # noqa: E402
+import yaodoc  # noqa: E402
 
-# 演示应用默认使用「已安装包」的内置前端产物（src 布局下位于 src/yao_api_plus/ui/dist），按包位置定位而非仓库相对路径
-DIST = Path(yao_api_plus.__file__).resolve().parent / "ui" / "dist"
-MOUNT = "/docs/yao-api-plus"
+# 演示应用默认使用「已安装包」的内置前端产物（src 布局下位于 src/yaodoc/ui/dist），按包位置定位而非仓库相对路径
+DIST = Path(yaodoc.__file__).resolve().parent / "ui" / "dist"
+MOUNT = "/yaodoc"
 
 
 def _asset_refs(index_html: str) -> list:
@@ -34,7 +34,7 @@ def test_demo_app_mounts_docs_at_contract_path():
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert 'id="app"' in r.text
-    assert "<title>yao-api-plus 文档</title>" in r.text
+    assert "<title>YaoDoc 文档</title>" in r.text
     # 资源引用为相对路径（同一产物可挂任意路径），不存在旧的绝对前缀
     assert "./assets/" in r.text
     assert "/docs/yao-api/" not in r.text
@@ -61,7 +61,7 @@ def test_demo_app_serves_builtin_assets_referenced_by_index():
 
 
 def test_demo_app_serves_favicon_under_mount_path_only():
-    """站点图标：随挂载路径提供，由 YaoAPI 静态服务提供；不注册 /favicon.ico 等根路径。"""
+    """站点图标：随挂载路径提供，由 YaoDoc 静态服务提供；不注册 /favicon.ico 等根路径。"""
     client = TestClient(demo.app)
     index = (DIST / "index.html").read_text(encoding="utf-8")
     m = re.search(r'<link[^>]*rel="icon"[^>]*type="image/svg\+xml"[^>]*href="(\./assets/[^"]+\.svg)"', index)
@@ -132,21 +132,21 @@ def test_demo_docs_config_preserves_example_settings():
     # 普通示例默认不聚合；/ping 仅存在于 Compose 注入的 user-svc 演示中
     assert "/ping" not in spec["paths"]
     source = Path(demo.__file__).read_text(encoding="utf-8")
-    assert "YAO_API_PLUS_EXAMPLE_SKIP_DOCS" not in source
+    assert "YAODOC_EXAMPLE_SKIP_DOCS" not in source
 
 
 def test_demo_aggregation_env_format(monkeypatch):
-    monkeypatch.delenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", raising=False)
+    monkeypatch.delenv("YAODOC_EXAMPLE_AGGREGATION", raising=False)
     assert demo._aggregation_from_env() is None
 
     configured = [{"name": "用户服务", "url": "http://user-svc:8001/openapi.json"}]
-    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", json.dumps(configured, ensure_ascii=False))
+    monkeypatch.setenv("YAODOC_EXAMPLE_AGGREGATION", json.dumps(configured, ensure_ascii=False))
     assert demo._aggregation_from_env() == configured
 
-    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", "{}")
+    monkeypatch.setenv("YAODOC_EXAMPLE_AGGREGATION", "{}")
     with pytest.raises(ValueError, match="JSON 数组"):
         demo._aggregation_from_env()
 
-    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", "{not-json")
+    monkeypatch.setenv("YAODOC_EXAMPLE_AGGREGATION", "{not-json")
     with pytest.raises(ValueError, match="合法的 JSON 数组"):
         demo._aggregation_from_env()

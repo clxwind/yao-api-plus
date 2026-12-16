@@ -249,7 +249,7 @@ export async function mockResponse(
     statusText: STATUS_TEXT[status] ?? '',
     headers: {
       'content-type': 'application/json',
-      'x-yao-api-mock': 'true'
+      'x-yaodoc-mock': 'true'
     },
     data: exampleData,
     durationMs,

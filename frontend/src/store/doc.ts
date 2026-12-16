@@ -177,8 +177,8 @@ export const useDocStore = defineStore('doc', () => {
 
   // 浏览器标签页标题：优先使用当前业务系统的文档标题（config.title → OpenAPI info.title），
   // 便于同时打开多个项目的文档时区分；尚无有效标题（未加载、登录页、未配置或为空白）时
-  // 回退为 index.html 的默认标题「yao-api-plus 文档」。沿用现有标题配置，不新增参数。
-  const FALLBACK_DOCUMENT_TITLE = 'yao-api-plus 文档'
+  // 回退为 index.html 的默认标题「YaoDoc 文档」。沿用现有标题配置，不新增参数。
+  const FALLBACK_DOCUMENT_TITLE = 'YaoDoc 文档'
   const documentTitle = computed(() => {
     const isValid = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
     // 空白的 title 视为未配置，继续尝试 OpenAPI info.title

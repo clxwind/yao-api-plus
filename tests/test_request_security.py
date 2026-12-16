@@ -13,12 +13,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from yao_api_plus import YaoAPI, YaoDjango, YaoFlask
-from yao_api_plus.aggregate import SOURCE_KEY, merge_specs, sanitize_source_url
-from yao_api_plus.cli import build_parser
-from yao_api_plus.security import build_csp, normalize_allowed_connect_origins, normalize_origin
+from yaodoc import YaoDjango, YaoDoc, YaoFlask
+from yaodoc.aggregate import SOURCE_KEY, merge_specs, sanitize_source_url
+from yaodoc.cli import build_parser
+from yaodoc.security import build_csp, normalize_allowed_connect_origins, normalize_origin
 
-MOUNT = "/docs/yao-api-plus"
+MOUNT = "/yaodoc"
 
 
 def _app():
@@ -99,7 +99,7 @@ def test_build_csp_default_is_same_origin_only():
 
 def test_fastapi_csp_and_config_reflect_allowed_origins():
     app = _app()
-    YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhost:9000/"])
+    YaoDoc(app, allowed_connect_origins=["https://api.example.com", "http://localhost:9000/"])
     client = TestClient(app)
     page = client.get(f"{MOUNT}/")
     csp = page.headers["content-security-policy"]
@@ -123,13 +123,13 @@ def test_default_csp_unchanged_without_option():
 
 def _app_with_default():
     app = _app()
-    YaoAPI(app)
+    YaoDoc(app)
     return app
 
 
 def test_invalid_allowed_origins_raise_for_all_adapters():
     with pytest.raises(ValueError, match="allowed_connect_origins"):
-        YaoAPI(_app(), allowed_connect_origins=["https://*.example.com"])
+        YaoDoc(_app(), allowed_connect_origins=["https://*.example.com"])
     try:
         from flask import Flask
     except ImportError:  # pragma: no cover

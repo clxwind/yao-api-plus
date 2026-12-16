@@ -1,17 +1,19 @@
-# yao-api-plus — Python API 文档与在线调试工具
+# YaoDoc — Python API 文档与在线调试工具
 
-[![CI](https://github.com/clxwind/yao-api-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/clxwind/yao-api-plus/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/clxwind/yao-api-plus/blob/main/LICENSE)
+[![CI](https://github.com/clxwind/yaodoc/actions/workflows/ci.yml/badge.svg)](https://github.com/clxwind/yaodoc/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/clxwind/yaodoc/blob/main/LICENSE)
 
-yao-api-plus 借鉴 Knife4j 的本土化、开箱即用体验，为 Python 提供自研界面的 OpenAPI 文档与在线调试工具，支持 FastAPI、Flask 和 Django。它不是 Knife4j 官方项目，也不代表其维护方。
+YaoDoc 借鉴 Knife4j 的本土化、开箱即用体验，为 Python 提供自研界面的 OpenAPI 文档与在线调试工具，支持 FastAPI、Flask 和 Django。它不是 Knife4j 官方项目，也不代表其维护方。
 
 前端采用自研的 Vue 3 + Element Plus 界面，后端负责挂载构建产物、文档密码鉴权、可选的多服务聚合与在线调试。内置前端随包分发，可挂载到任意子路径，无需重新构建。
 
-> **项目来源**：yao-api-plus 基于 yao-api 0.1.2（MIT，Copyright (c) 2026 yao-api authors）演进的独立二次开发项目。原项目的版权声明与 MIT 协议完整保留；本仓库的增强与修复由 yao-api-plus 维护者完成，原项目历史贡献归属于原作者。
+> **项目来源**：YaoDoc 是 yao-api-plus 的后续项目名称，基于原版 yao-api 0.1.2（MIT，Copyright (c) 2026 yao-api authors）持续开发。原项目的版权声明与 MIT 协议完整保留；本仓库的增强与修复由 YaoDoc 维护者完成，原项目历史贡献归属于原作者。
 >
 > **维护者**：GitHub [@clxwind](https://github.com/clxwind)
 >
-> **当前版本**：`0.3.0`。可通过 PyPI 安装；源码安装方式见下方「安装」。
+> **当前发行版本**：`0.4.0`
+>
+> **PyPI**：[yaodoc](https://pypi.org/project/yaodoc/)
 
 ## 核心功能
 
@@ -21,35 +23,35 @@ yao-api-plus 借鉴 Knife4j 的本土化、开箱即用体验，为 Python 提�
 - **多服务聚合**：合并多个远程 OpenAPI 到统一入口，并保留来源信息。
 - **Schema 文档**：递归 DTO 字段、组合 Schema、`$ref`、约束与示例展示；支持自定义 Markdown 文档、分组顺序、接口搜索、主题换肤与离线导出。
 - **在线调试**：默认发送真实请求，也可切换模拟响应；支持全局与局部 Header / Query、Path / Query / Header / Cookie / 请求体参数、示例生成和请求中止。
-- **命令行与演示**：提供 `yao-api-plus-serve` CLI，以及包含企业管理系统示例和 Schema 特性测试分组的演示应用。
+- **命令行与演示**：提供 `yaodoc` CLI，以及包含企业管理系统示例和 Schema 特性测试分组的演示应用。
 
-Schema 覆盖矩阵见 [docs/schema-feature-matrix.md](https://github.com/clxwind/yao-api-plus/blob/main/docs/schema-feature-matrix.md)。
+Schema 覆盖矩阵见 [docs/schema-feature-matrix.md](https://github.com/clxwind/yaodoc/blob/main/docs/schema-feature-matrix.md)。
 
 ## 安装
 
 ### 从 PyPI 安装
 
 ```bash
-pip install yao-api-plus
+pip install yaodoc
 
 # 需要 Flask / Django 适配器或 Word 导出时追加 extras：
-pip install "yao-api-plus[flask,django,docx]"
+pip install "yaodoc[flask,django,docx]"
 ```
 
 使用 uv 的项目可以直接添加为依赖：
 
 ```bash
-uv add yao-api-plus
-uv add "yao-api-plus[flask,django,docx]"
+uv add yaodoc
+uv add "yaodoc[flask,django,docx]"
 ```
 
-按需选择可选功能依赖：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
+按需选择可选功能依赖：`yaodoc[flask]`、`yaodoc[django]`、`yaodoc[docx]`、`yaodoc[all]`。
 
 ### 从 GitHub 源码安装
 
 ```bash
-git clone https://github.com/clxwind/yao-api-plus.git
-cd yao-api-plus
+git clone https://github.com/clxwind/yaodoc.git
+cd yaodoc
 pip install .
 
 # 需要 Flask / Django 适配器或 Word 导出时追加 extras：
@@ -59,22 +61,22 @@ pip install ".[flask,django,docx]"
 使用 uv 的项目也可以直接从源码添加：
 
 ```bash
-uv add "yao-api-plus @ git+https://github.com/clxwind/yao-api-plus.git"
+uv add "yaodoc @ git+https://github.com/clxwind/yaodoc.git"
 ```
 
 安装后无需 Node.js、前端源码或原仓库，内置前端随包提供。验证：
 
 ```bash
-python -c "import yao_api_plus; print(yao_api_plus.__version__)"
+python -c "import yaodoc; print(yaodoc.__version__)"
 ```
 
-前端构建产物已随 wheel 分发（位于 `src/yao_api_plus/ui/dist`），普通使用和自带示例均无需预先构建 `frontend/dist`。只有需要自定义前端时，才需要自行构建并传入 `frontend_dist`。
+前端构建产物已随 wheel 分发（位于 `src/yaodoc/ui/dist`），普通使用和自带示例均无需预先构建 `frontend/dist`。只有需要自定义前端时，才需要自行构建并传入 `frontend_dist`。
 
 ## 快速开始（FastAPI）
 
 ```python
 from fastapi import FastAPI
-from yao_api_plus import YaoAPI
+from yaodoc import YaoDoc
 
 app = FastAPI(title="订单服务")
 
@@ -84,7 +86,7 @@ def hello():
     return {"message": "hello"}
 
 
-YaoAPI(app)
+YaoDoc(app)
 ```
 
 保存为 `main.py` 后启动：
@@ -93,9 +95,9 @@ YaoAPI(app)
 uvicorn main:app --reload
 ```
 
-访问 `http://localhost:8000/docs/yao-api-plus/`。在页面中可以看到 `/hello` 接口，并在在线调试区直接发送请求。默认挂载路径可省略，也可通过 `mount_path` 自定义。
+访问 `http://localhost:8000/yaodoc/`。在页面中可以看到 `/hello` 接口，并在在线调试区直接发送请求。默认挂载路径可省略，也可通过 `mount_path` 自定义。
 
-`YaoAPI` 仅支持 FastAPI 及其子类；传入纯 Starlette 或其他 ASGI 应用会在初始化时明确报错，不会注册路由或修改宿主应用。Flask / Django 请使用对应的 `YaoFlask` / `YaoDjango` 适配器。
+`YaoDoc` 仅支持 FastAPI 及其子类；传入纯 Starlette 或其他 ASGI 应用会在初始化时明确报错，不会注册路由或修改宿主应用。Flask / Django 请使用对应的 `YaoFlask` / `YaoDjango` 适配器。
 
 需要标题、分组、鉴权与聚合等配置时，使用后续「FastAPI 常用配置」；文档鉴权规则见「鉴权」章节。
 
@@ -105,13 +107,13 @@ uvicorn main:app --reload
 
 ```python
 from fastapi import FastAPI
-from yao_api_plus import YaoAPI
+from yaodoc import YaoDoc
 
 app = FastAPI(title="订单服务")
 
-YaoAPI(
+YaoDoc(
     app,
-    mount_path="/docs/yao-api-plus",   # 可省略；也可改为 /api-reference 等路径
+    mount_path="/yaodoc",   # 可省略；也可改为 /api-reference 等路径
     title="订单服务 API",
     description="订单、支付、用户相关接口文档",
     version="1.0.0",
@@ -133,7 +135,7 @@ Flask 适配器本身不会从 Flask 路由自动生成 OpenAPI。需要传入�
 
 ```python
 from flask import Flask
-from yao_api_plus import YaoFlask
+from yaodoc import YaoFlask
 
 app = Flask(__name__)
 spec = {...}  # 项目自己的 OpenAPI 生成或 JSON 导出结果
@@ -155,7 +157,7 @@ YaoFlask(
 ```python
 # urls.py
 from django.urls import include, path
-from yao_api_plus import YaoDjango
+from yaodoc import YaoDjango
 
 spec = {...}  # 同上：项目自己的 OpenAPI 生成或 JSON 导出结果
 
@@ -173,30 +175,30 @@ Django 适配器同样不会自动生成 OpenAPI；请传入 `spec` 或设置 `o
 
 ### 命令行
 
-CLI 适合尚未自行初始化 `YaoAPI` 的 FastAPI 应用：
+CLI 适合尚未自行初始化 `YaoDoc` 的 FastAPI 应用：
 
 ```bash
-# --app 为 'module:attr'；仅支持 FastAPI 及其子类
-yao-api-plus-serve --app myapp:app --port 8000
+# APP 为 'module:attr'；仅支持 FastAPI 及其子类
+yaodoc myapp:app --port 8000
 
 # 开启文档密码、自定义挂载路径与分组顺序
-yao-api-plus-serve --app myapp:app --mount-path /api-reference \
+yaodoc myapp:app --mount-path /api-reference \
   --doc-username admin --doc-password secret \
   --group-order 订单,支付,用户 --title "我的 API"
 
 # 指定自定义前端构建产物
-yao-api-plus-serve --app myapp:app --dist ./frontend/dist
+yaodoc myapp:app --dist ./frontend/dist
 
 # 聚合其他服务的 OpenAPI（可重复；格式 NAME=URL）
-yao-api-plus-serve --app myapp:app --aggregation 用户服务=http://user-svc:8001/openapi.json
+yaodoc myapp:app --aggregation 用户服务=http://user-svc:8001/openapi.json
 ```
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `--app` | 必填 | FastAPI 应用导入字符串（含 FastAPI 子类），如 `myapp:app` |
+| `app` / `--app` | 必填 | FastAPI 应用导入字符串（含 FastAPI 子类），如 `yaodoc myapp:app` |
 | `--host` | `0.0.0.0` | 监听地址 |
 | `--port` | `8000` | 监听端口 |
-| `--mount-path` | `/docs/yao-api-plus` | 文档挂载路径 |
+| `--mount-path` | `/yaodoc` | 文档挂载路径 |
 | `--openapi-url` | `/openapi.json` | 应用原生 OpenAPI 地址 |
 | `--title` | 取应用 title | 文档标题 |
 | `--description` | 取应用 description | 文档简介 |
@@ -208,23 +210,23 @@ yao-api-plus-serve --app myapp:app --aggregation 用户服务=http://user-svc:80
 | `--dist` | 内置 `ui/dist` | 自定义前端构建产物目录 |
 | `--allow-origin` | 同源 | 允许在线调试跨源请求的目标源（可重复） |
 
-本地开发期可通过 `uv run yao-api-plus-serve --app myapp:app` 或 `uv run python -m yao_api_plus.cli --app myapp:app` 运行。
+本地开发期可通过 `uv run yaodoc myapp:app` 或 `uv run python -m yaodoc.cli myapp:app` 运行；`--app myapp:app` 写法仍然支持。
 
-CLI 的 `--reload` 已移除。需要开发期热重载时，请在业务应用中初始化 `YaoAPI`，再使用原生 `uvicorn --reload` 启动该应用；直接对未初始化 `YaoAPI` 的普通应用运行 `uvicorn --reload`，不会自动获得 CLI 注入的聚合、认证等配置。
+CLI 的 `--reload` 已移除。需要开发期热重载时，请在业务应用中初始化 `YaoDoc`，再使用原生 `uvicorn --reload` 启动该应用；直接对未初始化 `YaoDoc` 的普通应用运行 `uvicorn --reload`，不会自动获得 CLI 注入的聚合、认证等配置。
 
-CLI 只为 FastAPI 应用挂载文档；不要对已经自行初始化 `YaoAPI` 的应用（如 `example.main:app`）再运行 CLI，否则会重复挂载。
+CLI 只为 FastAPI 应用挂载文档；不要对已经自行初始化 `YaoDoc` 的应用（如 `example.main:app`）再运行 CLI，否则会重复挂载。
 
 ### 示例应用与 Compose
 
-- **普通示例**：`example.main:app` 已在应用内完整初始化 `YaoAPI`，包含演示账号 `admin / yao123`、分组顺序、全局 Header 与自定义文档「更新日志」。使用 `uvicorn example.main:app`、`run_example.py` 或 Docker 默认命令启动，默认不聚合其他服务。它使用包内置前端，无需预先构建 `frontend/dist`。
+- **普通示例**：`example.main:app` 已在应用内完整初始化 `YaoDoc`，包含演示账号 `admin / yao123`、分组顺序、全局 Header 与自定义文档「更新日志」。使用 `uvicorn example.main:app`、`run_example.py` 或 Docker 默认命令启动，默认不聚合其他服务。它使用包内置前端，无需预先构建 `frontend/dist`。
 - **Compose 聚合演示**：`docker-compose.yml` 用原生 Uvicorn 启动 `example.main:app`，并通过示例专用环境变量启用聚合：
 
   ```bash
-  YAO_API_PLUS_EXAMPLE_AGGREGATION='[{"name":"用户服务","url":"http://user-svc:8001/openapi.json"}]'
+  YAODOC_EXAMPLE_AGGREGATION='[{"name":"用户服务","url":"http://user-svc:8001/openapi.json"}]'
   ```
 
-  变量值为 JSON 数组，结构与 `YaoAPI(aggregation=...)` 一致。被聚合的 `user-svc` 仅在 Compose 内网可达。
-- **CLI 演示应用**：`example.cli_demo:app` 供 `yao-api-plus-serve` 使用；它与 `example.main:app` 是两种独立启动方式，不要混用。
+  变量值为 JSON 数组，结构与 `YaoDoc(aggregation=...)` 一致。被聚合的 `user-svc` 仅在 Compose 内网可达。
+- **CLI 演示应用**：`example.cli_demo:app` 供 `yaodoc` 使用；它与 `example.main:app` 是两种独立启动方式，不要混用。
 
 普通示例与 Compose 聚合演示都使用演示凭证 `admin / yao123`，仅供本地和验收使用，**不可用于生产环境**；对外部署前必须替换凭证或关闭示例文档。
 
@@ -284,7 +286,7 @@ FastAPI 的普通单段动态路由（如 `/docs/{name}`）不会被当作父级
 文档页默认 CSP 为 `connect-src 'self'`，因此默认只能请求同源地址。需要请求其他源时，在初始化时精确放行目标源（FastAPI / Flask / Django 参数一致，CLI 为可重复的 `--allow-origin https://api.example.com`）：
 
 ```python
-YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhost:9000"])
+YaoDoc(app, allowed_connect_origins=["https://api.example.com", "http://localhost:9000"])
 ```
 
 - 只接受明确的 `http(s)://host[:port]` Origin；通配符、路径、查询参数、用户名密码、空值或其他 CSP 语法会报错。
@@ -329,39 +331,50 @@ YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhos
 
 ### 兼容性与迁移
 
+YaoDoc 是 yao-api-plus 的后续项目名称，基于原版 yao-api 持续开发。升级前请先卸载旧名称依赖，再安装新名称；旧名称 yao-api-plus 0.3.0 的发行记录与原始 yao-api 历史保持可追溯。
+
+**从 yao-api-plus 迁移到 YaoDoc：**
+
+- 分发名称由 `yao-api-plus` 改为 `yaodoc`，Python 导入由 `yao_api_plus` 改为 `yaodoc`。
+- FastAPI 入口由 `YaoAPI` 改为 `YaoDoc`；`YaoFlask`、`YaoDjango` 与 `order` 名称保持不变。
+- CLI 由 `yao-api-plus-serve` 改为 `yaodoc`，推荐使用 `yaodoc main:app`（原有 `--app` 参数仍可用）。
+- 默认访问路径由 `/docs/yao-api-plus/` 改为 `/yaodoc/`；自定义 `mount_path` 继续支持。
+- 旧浏览器 `yao-api-plus` 命名空间中的全局参数与主题设置不会自动继承，旧存储数据不会自动读取、迁移或删除；升级后需重新登录并重新配置全局参数。
+- 不提供旧 Python 导入包、`YaoAPI` 类别名、旧 CLI、旧默认路径或旧存储命名空间的自动兼容入口。
+
 **从原 yao-api 迁移：**
 
-- Python 导入：`from yao_api import YaoAPI` → `from yao_api_plus import YaoAPI`（`YaoFlask` / `YaoDjango` / `order` 同理）；类名、主要函数签名和接入方式保持一致。
-- CLI：`yao-api-serve` → `yao-api-plus-serve`；不保留旧导入路径或旧命令的兼容别名，请一并卸载原 `yao-api` 包以免两者同时挂载。
-- 访问路径统一为挂载路径体系：默认页面为 `/docs/yao-api-plus/`，内部数据接口位于同一挂载路径下，原 `/yao-api/*` 前缀不再使用；反向代理 / 网关白名单需同步放行新路径。`x-yao-api-order` 排序扩展键保持不变。
-- 原项目的版权、作者署名及历史记录保留不变；原 yao-api 的历史版本与 `v0.1.0` Tag 不调整，yao-api-plus 的独立版本从 `0.2.0` 开始。
+- Python 导入：`from yao_api import YaoAPI` → `from yaodoc import YaoDoc`（`YaoFlask` / `YaoDjango` / `order` 同理）；类名、主要函数签名和接入方式保持一致。
+- CLI：`yao-api-serve` → `yaodoc`；不保留旧导入路径或旧命令的兼容别名，请一并卸载原 `yao-api` 包以免两者同时挂载。
+- 访问路径统一为挂载路径体系：默认页面为 `/yaodoc/`，内部数据接口位于同一挂载路径下，原 `/yao-api/*` 前缀不再使用；反向代理 / 网关白名单需同步放行新路径。`x-yao-api-order` 排序扩展键保持不变。
+- 原项目的版权、作者署名及历史记录保留不变；原 yao-api 的历史版本与 `v0.1.0` Tag 不调整，YaoDoc 的独立版本从 `0.2.0` 开始。
 
 **从 0.2.1 升级（兼容性变更）：**
 
 | 0.2.1 | 现在 |
 | --- | --- |
-| 页面 `/docs/yao-api/`，数据接口 `/yao-api/*.json` | 页面、静态资源与数据接口统一位于 `mount_path` 下，默认 `/docs/yao-api-plus/` |
+| 页面 `/docs/yao-api/`，数据接口 `/yao-api/*.json` | 页面、静态资源与数据接口统一位于 `mount_path` 下，默认 `/yaodoc/` |
 | 自定义 `mount_path` 需重新构建前端并传 `frontend_dist` | 内置前端采用相对路径，自定义 `mount_path` 直接可用，无需重新构建 |
 | 自行构建并传入 `frontend_dist` 的自定义前端 | 需用相对 base（`./`）重新构建，旧的绝对 base 产物在非 `/docs/yao-api/` 路径下会白屏 |
 | 无实例隔离的存储键 | 浏览器存储按文档实例隔离；旧键不读取、不迁移、不删除，需要重新登录和重新配置全局参数 |
 
-- 升级后默认访问地址变为 `/docs/yao-api-plus/`；如需保持旧页面地址可显式设置 `mount_path="/docs/yao-api"`，但数据接口仍迁移至 `/docs/yao-api/*.json`。
+- 升级后默认访问地址变为 `/yaodoc/`；如需保持旧页面地址可显式设置 `mount_path="/docs/yao-api"`，但数据接口仍迁移至 `/docs/yao-api/*.json`。
 - 前端代理、网关白名单、书签与自动化脚本若引用 `/yao-api/openapi.json` 等旧地址，请改为 `{mount_path}/openapi.json`。
 - 鉴权参数成对设置、CLI 热重载方式分别见「鉴权」与「命令行」。
-- 直接调用 `YaoAPI` 时只接受 FastAPI 及其子类；纯 Starlette 或其他 ASGI 应用会在注册路由、修改宿主应用之前明确报错。
+- 直接调用 `YaoDoc` 时只接受 FastAPI 及其子类；纯 Starlette 或其他 ASGI 应用会在注册路由、修改宿主应用之前明确报错。
 
 ## 部署
 
 ### Docker
 
 ```bash
-# 构建并运行官方示例（文档挂在 /docs/yao-api-plus/）
-docker build -t yao-api-plus .
-docker run -p 8000:8000 yao-api-plus
+# 构建并运行官方示例（文档挂在 /yaodoc/）
+docker build -t yaodoc .
+docker run -p 8000:8000 yaodoc
 
 # 生产：换成自己的应用
-docker run -p 8000:8000 yao-api-plus \
-  yao-api-plus-serve --app your_pkg.your_module:app --host 0.0.0.0 --port 8000
+docker run -p 8000:8000 yaodoc \
+  yaodoc your_pkg.your_module:app --host 0.0.0.0 --port 8000
 ```
 
 ### docker-compose（聚合演示）
@@ -370,7 +383,7 @@ docker run -p 8000:8000 yao-api-plus \
 
 ```bash
 docker compose up --build
-# 访问 http://localhost:8000/docs/yao-api-plus/
+# 访问 http://localhost:8000/yaodoc/
 ```
 
 Compose 保留普通示例的登录、分组顺序、全局 Header 与自定义文档；`user-svc` 仅在 Compose 内网可达，不额外暴露到宿主机。演示凭证仅用于本地验收，不可用于生产环境。
@@ -400,7 +413,7 @@ server {
 uvicorn your_app:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 
-如需继续使用 Gunicorn，请单独安装 `uvicorn-worker` 包，并在 Gunicorn 中指定 `-k uvicorn_worker.UvicornWorker`；`uvicorn.workers.UvicornWorker` 已弃用，本项目不为此新增依赖。`yao-api-plus-serve` 以单进程方式运行，需要多 worker 时请在业务应用中初始化 `YaoAPI` 后启动自己的 ASGI 入口。进程管理可配合 systemd / supervisor。
+如需继续使用 Gunicorn，请单独安装 `uvicorn-worker` 包，并在 Gunicorn 中指定 `-k uvicorn_worker.UvicornWorker`；`uvicorn.workers.UvicornWorker` 已弃用，本项目不为此新增依赖。`yaodoc` 以单进程方式运行，需要多 worker 时请在业务应用中初始化 `YaoDoc` 后启动自己的 ASGI 入口。进程管理可配合 systemd / supervisor。
 
 ### 反向代理带部署前缀（如 `/backend`）
 
@@ -417,7 +430,7 @@ location /backend/ {
 }
 ```
 
-应用侧按框架标准方式声明部署前缀（无需修改 yao-api-plus 参数）：
+应用侧按框架标准方式声明部署前缀（无需修改 YaoDoc 参数）：
 
 | 框架 | 配置方式 | 前缀来源 |
 | --- | --- | --- |
@@ -435,14 +448,14 @@ location /backend/ {
 - **前端渲染**：OpenAPI 描述 / Markdown 经 markdown-it 渲染且禁用原始 HTML；`info.contact/license/termsOfService` 仅放行 http(s)/mailto 链接（`javascript:`、`data:` 等降级为纯文本）；示例高亮以文本节点渲染，不使用 `innerHTML`；导出 HTML / 打印 PDF 同样禁用原始 HTML 并转义标题。
 - **敏感值展示**：全局 Authorization / API Key 等在调试区仅显示「继承全局（已设置）」，不回显凭证值；演示回显接口对敏感 Header 仅返回掩码。
 - **安全响应头**：SPA 与数据接口附带 `Content-Security-Policy` / `X-Content-Type-Options` / `Referrer-Policy` / `Permissions-Policy`。CSP 跨源白名单规则见「跨源调试与 CSP」。
-- **浏览器存储按文档实例隔离**：全局 Header / Query 保存在 `localStorage`（跨会话保留），文档登录凭证保存在 `sessionStorage`（关闭标签页清除）。存储键以文档页面地址（协议 + 主机 + 完整部署路径，忽略 query / hash）作为实例标识，格式为 `yao-api-plus:{实例标识}:{数据键}`；同源下不同挂载路径 / 反向代理路径的文档实例互不读取对方的凭证与全局参数。界面偏好（主题、侧栏折叠）同样按实例保存。
-- **旧存储键不自动迁移**：旧版本使用的 `yao-api-auth`、`yao-api-global-params`、`yao-api-ui-theme` 等键不会被读取、迁移或删除；升级后需重新登录并重新配置全局参数。
+- **浏览器存储按文档实例隔离**：全局 Header / Query 保存在 `localStorage`（跨会话保留），文档登录凭证保存在 `sessionStorage`（关闭标签页清除）。存储键以文档页面地址（协议 + 主机 + 完整部署路径，忽略 query / hash）作为实例标识，格式为 `yaodoc:{实例标识}:{数据键}`；同源下不同挂载路径 / 反向代理路径的文档实例互不读取对方的凭证与全局参数。界面偏好（主题、侧栏折叠）同样按实例保存。
+- **旧存储键不自动迁移**：旧版本使用的 `yao-api-auth`、`yao-api-global-params`、`yao-api-ui-theme` 等键及旧名称 `yao-api-plus` 的实例命名空间数据不会被读取、迁移或删除；升级后需重新登录并重新配置全局参数。
 - **X-Forwarded-For**：限速以直连客户端 IP 计数；反向代理场景需在宿主应用正确配置可信代理，否则所有请求可能被归为同一 IP。
 
 ### 部署时必须注意的边界
 
 - **必须 HTTPS**：文档登录为 HTTP Basic，明文传输；任何对外服务都要在 nginx 等反代终止 TLS。
-- **宿主应用原生文档不受保护**：yao-api-plus 的密码只保护挂载路径下的 `openapi.json` / `config.json` 数据接口，宿主 FastAPI 自带的 `/openapi.json`、`/docs`、`/redoc` 仍然公开。生产环境请关闭原生文档：`FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`。
+- **宿主应用原生文档不受保护**：YaoDoc 的密码只保护挂载路径下的 `openapi.json` / `config.json` 数据接口，宿主 FastAPI 自带的 `/openapi.json`、`/docs`、`/redoc` 仍然公开。生产环境请关闭原生文档：`FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`。
 - **访问限制**：文档密码是「防误访问」级别的轻量保护，不是强认证；请结合网关鉴权 / IP 白名单 / 内网部署。
 - **演示账号**：`example/` 演示应用内置 `admin / yao123`，仅供本地验收，**不要用演示应用对外提供服务**。
 - **存储不是安全沙箱**：实例级存储隔离只是命名空间隔离，同一源下的任何页面仍可读取整个 `localStorage` / `sessionStorage`（含其他实例的凭证与全局参数）；未新增凭证加密。请勿在共用设备上保存真实长期凭证。
@@ -458,9 +471,9 @@ location /backend/ {
 - 多服务聚合时若多个来源（含主文档）声明了同一个 Path Item，整体采用后者，前者该路径下的所有 Operation 会从文档中消失（不会产生错误的请求目标）；按方法合并尚未实现。
 - 部署前缀必须按框架标准方式配置（见「反向代理带部署前缀」），代理剥离前缀但未告知应用的部署无法自动识别。
 - 开发工具链（vite 5 / vitest 2 / happy-dom 15 / vue-tsc 2）存在需跨大版本升级才能修复的 npm 安全公告，仅影响开发期，不进入发布产物。
-- 原版 yao-api 同进程共存已通过 Flask 适配器验证，详见 [docs/mount-path-research.md](https://github.com/clxwind/yao-api-plus/blob/main/docs/mount-path-research.md)。
+- 原版 yao-api 同进程共存已通过 Flask 适配器验证，详见 [docs/mount-path-research.md](https://github.com/clxwind/yaodoc/blob/main/docs/mount-path-research.md)。
 
-完整的 Schema 支持矩阵见 [docs/schema-feature-matrix.md](https://github.com/clxwind/yao-api-plus/blob/main/docs/schema-feature-matrix.md)。
+完整的 Schema 支持矩阵见 [docs/schema-feature-matrix.md](https://github.com/clxwind/yaodoc/blob/main/docs/schema-feature-matrix.md)。
 
 ## 开发与测试
 
@@ -480,7 +493,7 @@ uv sync
 
 ```powershell
 # Windows PowerShell：启动 CLI 演示应用（使用包内置前端）
-uv run yao-api-plus-serve --app example.cli_demo:app --port 8000
+uv run yaodoc example.cli_demo:app --port 8000
 
 # 启动完整配置的演示应用（使用包内置前端，无需预先构建 frontend/dist）
 uv run python run_example.py
@@ -497,14 +510,14 @@ npm run dev
 
 ```bash
 # Linux / macOS
-uv run yao-api-plus-serve --app example.cli_demo:app --port 8000
+uv run yaodoc example.cli_demo:app --port 8000
 uv run python run_example.py
 
 cd frontend && npm ci && npm run dev
 VITE_USE_BACKEND=true npm run dev
 ```
 
-前端独立开发默认访问 `http://localhost:5173/docs/yao-api-plus/`。
+前端独立开发默认访问 `http://localhost:5173/yaodoc/`。
 
 ### 代码检查与测试
 
@@ -543,17 +556,17 @@ uv run python scripts/publish.py
 ```
 
 - **CI**：`.github/workflows/ci.yml` 基于 `uv`（锁定依赖 + `uv lock --check`）：`ruff` 全仓库静态检查 → 前端 `typecheck` + `npm test` → 多 Python 版本（3.9~3.13）`pytest` 与冒烟测试 → 前端生产构建（不含开发 Mock）+ `sync_ui_dist.py` 完整性校验 + `uv build` + `twine check`。
-- **版本管理**：`scripts/bump_version.py` 同步 `pyproject.toml`、`src/yao_api_plus/__init__.py`、`frontend/package.json`、`frontend/package-lock.json`（顶层与 `packages[""]`）和 `uv.lock`，共五个文件、六个版本字段。`uv run python scripts/bump_version.py --check` 校验一致性；脚本只负责版本更新、预览和校验，不执行 Git commit 或创建 Tag。
+- **版本管理**：`scripts/bump_version.py` 同步 `pyproject.toml`、`src/yaodoc/__init__.py`、`frontend/package.json`、`frontend/package-lock.json`（顶层与 `packages[""]`）和 `uv.lock`，共五个文件、六个版本字段。`uv run python scripts/bump_version.py --check` 校验一致性；脚本只负责版本更新、预览和校验，不执行 Git commit 或创建 Tag。
 - **本地发布预检**：`scripts/publish.py` 的产物目录固定为仓库根目录下的 `dist-preflight/`，不提供自定义目录参数；只清理该目录内可确认的旧发行文件和 uv 生成的 `.gitignore`，拒绝符号链接和 Windows junction，并要求恰好一个 wheel 和一个 sdist。
 - **发布**：`.github/workflows/release.yml` 仅由人工 `workflow_dispatch` 触发，要求已有 `vX.Y.Z` Tag 并显式确认；Tag 格式、Tag 存在性与检出 commit 一致性在安装依赖前校验，随后校验源码版本与最终 wheel/sdist 元数据版本。`confirm_publish` 默认 `false`，仅构建、校验并上传 artifact，不运行 Publish Job；只有 Publish Job 拥有 `release` Environment 与 `id-token: write` OIDC 权限。正式发布前需配置 Trusted Publisher；普通 push 或创建 Tag 不会自动发布。
 
 ## 目录结构
 
 ```text
-yao-api-plus/
+yaodoc/
 ├── AGENTS.md                # 开发协作规范：文档职责、更新日志写法与常用约定
 ├── CHANGELOG.md             # 各版本的新增、优化与修复
-├── src/yao_api_plus/        # Python 包：auth / spec / config / aggregate / security / core / 适配器 / ui/dist
+├── src/yaodoc/              # Python 包：auth / spec / config / aggregate / security / core / 适配器 / ui/dist
 ├── frontend/                # 自研前端源码（Vue 3 + TS + Element Plus），含 vitest 测试与 OpenAPI 测试夹具
 ├── example/                 # 演示应用：企业管理系统业务分组 + schema_tests/ 特性测试分组
 ├── tests/                   # pytest 单测 / 适配器测试 / 冒烟测试
@@ -564,10 +577,10 @@ yao-api-plus/
 └── Dockerfile / docker-compose.yml
 ```
 
-文档职责划分与更新日志写法见 [AGENTS.md](https://github.com/clxwind/yao-api-plus/blob/main/AGENTS.md)：使用者可感知的变更写 `CHANGELOG.md`，操作与配置写本 README，实现细节留在 Git 提交中，设计与调研写 `docs/`。
+文档职责划分与更新日志写法见 [AGENTS.md](https://github.com/clxwind/yaodoc/blob/main/AGENTS.md)：使用者可感知的变更写 `CHANGELOG.md`，操作与配置写本 README，实现细节留在 Git 提交中，设计与调研写 `docs/`。
 
 ## 许可证
 
-项目自身代码以 MIT 许可证发布，完整文本见 [LICENSE](https://github.com/clxwind/yao-api-plus/blob/main/LICENSE)；原 yao-api 项目的版权声明与许可一并保留，当前维护者信息见 `pyproject.toml` 与 GitHub 项目主页。
+项目自身代码以 MIT 许可证发布，完整文本见 [LICENSE](https://github.com/clxwind/yaodoc/blob/main/LICENSE)；原 yao-api 项目的版权声明、已有 yao-api-plus contributors 版权声明及许可一并保留，当前维护者信息见 `pyproject.toml` 与 GitHub 项目主页。
 
-内置前端打包了第三方组件，站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径使用，不包含字体文件。wheel / sdist 元数据中的 SPDX `License-Expression` 为 `MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND BlueOak-1.0.0 AND Zlib`，用于汇总实际打包代码涉及的许可；JSZip 选用 MIT 分支，pako 的 `lib/zlib` 部分适用 Zlib 许可。第三方组件的完整许可文本（含保守收录的生产依赖树）见 [THIRD_PARTY_LICENSES.md](https://github.com/clxwind/yao-api-plus/blob/main/THIRD_PARTY_LICENSES.md)。
+内置前端打包了第三方组件，站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径使用，不包含字体文件。wheel / sdist 元数据中的 SPDX `License-Expression` 为 `MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND BlueOak-1.0.0 AND Zlib`，用于汇总实际打包代码涉及的许可；JSZip 选用 MIT 分支，pako 的 `lib/zlib` 部分适用 Zlib 许可。第三方组件的完整许可文本（含保守收录的生产依赖树）见 [THIRD_PARTY_LICENSES.md](https://github.com/clxwind/yaodoc/blob/main/THIRD_PARTY_LICENSES.md)。

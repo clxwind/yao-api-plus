@@ -109,7 +109,7 @@ function onExport(cmd: string): void {
           :title="ui.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
           @click="ui.toggleSidebar"
         />
-        <span class="doc-logo">yao-api-plus</span>
+        <span class="doc-logo">YaoDoc</span>
         <span class="doc-title">{{ doc.title }}</span>
       </div>
 
@@ -221,8 +221,8 @@ function onExport(cmd: string): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--yao-api-panel);
-  border-bottom: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-panel);
+  border-bottom: 1px solid var(--yaodoc-border);
   padding: 0 16px;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
@@ -237,7 +237,7 @@ function onExport(cmd: string): void {
 .doc-logo {
   font-weight: 700;
   color: #fff;
-  background: var(--yao-api-primary);
+  background: var(--yaodoc-primary);
   border-radius: 6px;
   padding: 2px 8px;
   font-size: 15px;
@@ -245,7 +245,7 @@ function onExport(cmd: string): void {
 .doc-title {
   font-size: 16px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .doc-actions {
   display: flex;
@@ -263,8 +263,8 @@ function onExport(cmd: string): void {
 .doc-aside {
   height: 100%;
   min-height: 0;
-  background: var(--yao-api-aside-bg);
-  border-right: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-aside-bg);
+  border-right: 1px solid var(--yaodoc-border);
   overflow: hidden;
   transition: width 0.22s ease, background 0.2s ease, border-color 0.2s ease;
 }
@@ -282,7 +282,7 @@ function onExport(cmd: string): void {
   min-height: 0;
   overflow: hidden;
   padding: 0;
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   transition: background 0.2s ease;
 }
 .doc-content {
@@ -302,7 +302,7 @@ function onExport(cmd: string): void {
   border: 1px solid rgba(0, 0, 0, 0.1);
 }
 .theme-active {
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
   font-weight: 600;
 }
 </style>

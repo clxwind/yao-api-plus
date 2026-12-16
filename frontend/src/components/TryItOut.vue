@@ -568,7 +568,7 @@ async function onSend(): Promise<void> {
     if (!allowed.includes(targetOrigin)) {
       error.value =
         `目标源 ${targetOrigin} 未在文档页 CSP 白名单中，浏览器会拦截该请求（实际目标：${finalUrl}）。` +
-        '请在服务端 YaoAPI(allowed_connect_origins=[...]) 中放行该源，或改为同源目标。'
+        '请在服务端 YaoDoc(allowed_connect_origins=[...]) 中放行该源，或改为同源目标。'
       sending.value = false
       return
     }
@@ -874,11 +874,11 @@ watch([bodyMode, rawType], () => {
 
 <style scoped>
 .try-card {
-  border-radius: var(--yao-api-radius);
+  border-radius: var(--yaodoc-radius);
   margin-bottom: 8px;
 }
 .try-card :deep(.el-card__body) {
-  padding: var(--yao-api-space-lg);
+  padding: var(--yaodoc-space-lg);
 }
 .try-form {
   margin-top: 4px;
@@ -887,7 +887,7 @@ watch([bodyMode, rawType], () => {
   margin-bottom: 12px;
 }
 .try-form :deep(.el-form-item__label) {
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .try-form :deep(.el-form-item__content) {
   flex-wrap: wrap;
@@ -901,7 +901,7 @@ watch([bodyMode, rawType], () => {
   margin-top: 2px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .try-inherit {
   display: inline-block;
@@ -909,9 +909,9 @@ watch([bodyMode, rawType], () => {
   padding: 0 6px;
   border-radius: 9px;
   line-height: 17px;
-  color: var(--yao-api-primary);
-  background: var(--yao-api-primary-soft2);
-  border: 1px solid var(--yao-api-primary-soft);
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft2);
+  border: 1px solid var(--yaodoc-primary-soft);
 }
 .try-inherit.overridden {
   color: #d4860b;
@@ -919,16 +919,16 @@ watch([bodyMode, rawType], () => {
   border-color: #f3d19e;
 }
 .try-tabs {
-  margin-top: var(--yao-api-space-lg);
-  border-radius: var(--yao-api-radius);
+  margin-top: var(--yaodoc-space-lg);
+  border-radius: var(--yaodoc-radius);
 }
 /* 与 EndpointDetail 二级 Tabs 相同：头部按卡片圆角裁切，仅作用于 Tabs 头部 */
 .try-tabs :deep(.el-tabs__header) {
-  border-radius: var(--yao-api-radius) var(--yao-api-radius) 0 0;
+  border-radius: var(--yaodoc-radius) var(--yaodoc-radius) 0 0;
   overflow: hidden;
 }
 .try-tabs :deep(.el-tabs__content) {
-  padding: var(--yao-api-space-lg);
+  padding: var(--yaodoc-space-lg);
 }
 .try-head {
   display: flex;
@@ -939,11 +939,11 @@ watch([bodyMode, rawType], () => {
 .try-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .try-sub {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .try-bar {
@@ -966,14 +966,14 @@ watch([bodyMode, rawType], () => {
 .try-resolved {
   margin-top: 8px;
   font-size: 12px;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
 .try-resolved code {
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   padding: 2px 8px;
   border-radius: 6px;
   font-family: 'SFMono-Regular', Consolas, monospace;
@@ -981,12 +981,12 @@ watch([bodyMode, rawType], () => {
 }
 .try-verb {
   font-weight: 700;
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
 }
 .try-sec-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   margin-bottom: 8px;
   display: flex;
   align-items: center;
@@ -1017,7 +1017,7 @@ watch([bodyMode, rawType], () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border: 1px solid var(--yao-api-border);
+  border: 1px solid var(--yaodoc-border);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -1026,10 +1026,10 @@ watch([bodyMode, rawType], () => {
   grid-template-columns: 1fr 1fr 44px;
   gap: 10px;
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   padding: 8px 12px;
-  background: var(--yao-api-bg);
-  border-bottom: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-bg);
+  border-bottom: 1px solid var(--yaodoc-border);
 }
 .try-form-row {
   display: grid;
@@ -1039,7 +1039,7 @@ watch([bodyMode, rawType], () => {
   padding: 6px 12px;
 }
 .try-form-row:not(:last-child) {
-  border-bottom: 1px solid var(--yao-api-border);
+  border-bottom: 1px solid var(--yaodoc-border);
 }
 .try-form-row :deep(.el-input__wrapper) {
   box-shadow: none;
@@ -1055,12 +1055,12 @@ watch([bodyMode, rawType], () => {
 }
 .try-file-label {
   font-size: 13px;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   min-width: 40px;
 }
 .try-file-name {
   font-size: 13px;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
 }
 .try-result {
   margin-top: 14px;
@@ -1099,13 +1099,13 @@ watch([bodyMode, rawType], () => {
 }
 .try-dur {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .try-resp-sec {
   margin-top: 10px;
 }
 .try-headers {
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   border-radius: 8px;
   padding: 8px 12px;
 }
@@ -1116,24 +1116,24 @@ watch([bodyMode, rawType], () => {
   font-size: 12px;
 }
 .try-header-key {
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
   flex: none;
   min-width: 140px;
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .try-header-val {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   word-break: break-all;
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .try-resp-body {
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   border-radius: 8px;
   padding: 12px;
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   overflow-x: auto;
   margin: 0;
   white-space: pre-wrap;

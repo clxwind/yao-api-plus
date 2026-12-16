@@ -14,14 +14,14 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import yao_api_plus
-from yao_api_plus import YaoAPI, YaoDjango, YaoFlask
-from yao_api_plus import cli as cli_mod
-from yao_api_plus.cli import build_parser
-from yao_api_plus.cli import main as cli_main
-from yao_api_plus.paths import DEFAULT_MOUNT_PATH, normalize_mount_path
+import yaodoc
+from yaodoc import YaoDjango, YaoDoc, YaoFlask
+from yaodoc import cli as cli_mod
+from yaodoc.cli import build_parser
+from yaodoc.cli import main as cli_main
+from yaodoc.paths import DEFAULT_MOUNT_PATH, normalize_mount_path
 
-DIST = Path(yao_api_plus.__file__).resolve().parent / "ui" / "dist"
+DIST = Path(yaodoc.__file__).resolve().parent / "ui" / "dist"
 INDEX_HTML = (DIST / "index.html").read_text(encoding="utf-8")
 ASSET_REFS = re.findall(r'(?:src|href)="(\./assets/[^\"]+)"', INDEX_HTML)
 DATA_FILES = ("auth.json", "openapi.json", "config.json")
@@ -77,14 +77,16 @@ def _assert_full_contract(client, mount: str):
 # ---------------------------------------------------------------------- #
 # 默认 / 自定义 / 多层 / 旧页面路径
 # ---------------------------------------------------------------------- #
-def test_default_init_serves_everything_under_docs_yao_api_plus():
+def test_default_init_serves_everything_under_yaodoc():
     app = _fastapi_app()
-    YaoAPI(app)
+    YaoDoc(app)
     client = TestClient(app)
     _assert_full_contract(client, DEFAULT_MOUNT_PATH)
     # 旧版独立数据接口前缀不再由库默认占用
     for f in DATA_FILES:
         assert client.get(f"/yao-api/{f}").status_code == 404, f
+    # 旧 yao-api-plus 默认路径不提供自动兼容
+    assert client.get("/docs/yao-api-plus/").status_code == 404
     # 内部接口：响应结构与鉴权语义保持不变
     assert client.get(f"{DEFAULT_MOUNT_PATH}/auth.json").json() == {"required": False, "type": "basic"}
     cfg = client.get(f"{DEFAULT_MOUNT_PATH}/config.json").json()
@@ -96,7 +98,7 @@ def test_default_init_serves_everything_under_docs_yao_api_plus():
 @pytest.mark.parametrize("mount", ["/api-reference", "/internal/tools/docs", LEGACY_MOUNT])
 def test_custom_mount_serves_page_assets_and_data(mount):
     app = _fastapi_app()
-    YaoAPI(app, mount_path=mount)
+    YaoDoc(app, mount_path=mount)
     client = TestClient(app)
     _assert_full_contract(client, mount)
     # 默认路径不再存在
@@ -111,7 +113,7 @@ def test_custom_mount_serves_page_assets_and_data(mount):
 # ---------------------------------------------------------------------- #
 def test_trailing_slash_is_normalized_and_equivalent():
     app = _fastapi_app()
-    yao = YaoAPI(app, mount_path="/api-reference/")
+    yao = YaoDoc(app, mount_path="/api-reference/")
     assert yao.mount_path == "/api-reference"
     client = TestClient(app)
     _assert_full_contract(client, "/api-reference")
@@ -119,7 +121,7 @@ def test_trailing_slash_is_normalized_and_equivalent():
 
 def test_no_slash_page_redirects_with_query_preserved():
     app = _fastapi_app()
-    YaoAPI(app, mount_path="/api-reference")
+    YaoDoc(app, mount_path="/api-reference")
     client = TestClient(app)
     r = client.get("/api-reference?token=1&tab=2", follow_redirects=False)
     assert r.status_code in (301, 307, 308)
@@ -133,7 +135,7 @@ def test_no_slash_page_redirects_with_query_preserved():
 def test_redirect_keeps_request_path_prefix():
     """通过 root_path 模拟反代前缀：重定向目标应保留完整请求路径，不丢前缀。"""
     app = _fastapi_app()
-    YaoAPI(app, mount_path="/api-reference")
+    YaoDoc(app, mount_path="/api-reference")
     client = TestClient(app, root_path="/svc")
     r = client.get("/svc/api-reference?a=1", follow_redirects=False)
     assert r.status_code in (301, 307, 308)
@@ -154,7 +156,7 @@ def test_redirect_keeps_request_path_prefix():
         "   ",
         None,
         5,
-        "docs/yao-api-plus",  # 缺少前导 /
+        "docs/yaodoc",  # 缺少前导 /
         "http://host/docs",  # 完整 URL
         "https://host/docs",
         "//host/docs",  # 协议相对 URL
@@ -182,7 +184,7 @@ def test_invalid_mount_paths_raise_clear_error(bad):
     with pytest.raises(ValueError, match="mount_path"):
         normalize_mount_path(bad)
     with pytest.raises(ValueError, match="mount_path"):
-        YaoAPI(FastAPI(), mount_path=bad)
+        YaoDoc(FastAPI(), mount_path=bad)
     with pytest.raises(ValueError, match="mount_path"):
         YaoFlask(_flask_app(), mount_path=bad)
     with pytest.raises(ValueError, match="mount_path"):
@@ -197,8 +199,8 @@ def test_invalid_cli_mount_path_reports_error(capsys):
 @pytest.mark.parametrize(
     "value,expected",
     [
-        ("/docs/yao-api-plus", "/docs/yao-api-plus"),
-        ("/docs/yao-api-plus/", "/docs/yao-api-plus"),  # 一个末尾斜杠
+        ("/yaodoc", "/yaodoc"),
+        ("/yaodoc/", "/yaodoc"),  # 一个末尾斜杠
         ("/internal/tools/docs", "/internal/tools/docs"),
         ("/v1.2_docs~x/YAO_API", "/v1.2_docs~x/YAO_API"),  # 未保留字符：字母数字 - . _ ~
     ],
@@ -213,12 +215,12 @@ def test_valid_mount_paths_normalize(value, expected):
 def test_conflicting_existing_route_raises_instead_of_silent_override():
     app = FastAPI()
 
-    @app.get("/docs/yao-api-plus/boom")
+    @app.get("/yaodoc/boom")
     def boom():
         return {"boom": True}
 
     with pytest.raises(ValueError, match="冲突"):
-        YaoAPI(app)
+        YaoDoc(app)
     # 自定义路径同理
     app2 = FastAPI()
 
@@ -227,7 +229,7 @@ def test_conflicting_existing_route_raises_instead_of_silent_override():
         return {}
 
     with pytest.raises(ValueError, match="冲突"):
-        YaoAPI(app2, mount_path="/api-reference")
+        YaoDoc(app2, mount_path="/api-reference")
 
 
 def test_parent_mount_that_would_swallow_docs_raises():
@@ -240,16 +242,16 @@ def test_parent_mount_that_would_swallow_docs_raises():
     app = FastAPI()
     app.mount("/docs", sub)
     with pytest.raises(ValueError, match="冲突"):
-        YaoAPI(app, mount_path="/docs/yao-api-plus")
+        YaoDoc(app, mount_path="/docs/yaodoc")
     # 不在父级之下的挂载不受影响
-    YaoAPI(app, mount_path="/api-reference")
+    YaoDoc(app, mount_path="/api-reference")
     assert TestClient(app).get("/api-reference/").status_code == 200
 
 
 def test_exact_sibling_native_docs_route_is_not_a_conflict():
-    """FastAPI 原生 /docs 是精确路由，不会吞掉 /docs/yao-api-plus/…，不视为冲突。"""
+    """FastAPI 原生 /docs 是精确路由，不会吞掉 /yaodoc/…，不视为冲突。"""
     app = _fastapi_app()  # 自带 /docs、/redoc、/openapi.json
-    YaoAPI(app)
+    YaoDoc(app)
     client = TestClient(app)
     assert client.get("/docs").status_code == 200
     assert client.get(f"{DEFAULT_MOUNT_PATH}/").status_code == 200
@@ -257,7 +259,7 @@ def test_exact_sibling_native_docs_route_is_not_a_conflict():
 
 def test_business_routes_not_overridden_and_not_filtered():
     app = _fastapi_app()
-    YaoAPI(app)
+    YaoDoc(app)
     client = TestClient(app)
     # 旧前缀下的业务接口仍然可用，且不会被内部路由过滤误删
     assert client.get("/yao-api/legacy").json() == {"business": True}
@@ -276,25 +278,25 @@ def test_business_route_under_mount_registered_after_init_is_kept_in_schema_and_
     import logging
 
     app = _fastapi_app()
-    YaoAPI(app)
+    YaoDoc(app)
 
-    @app.get("/docs/yao-api-plus/late-business", tags=["业务"], summary="初始化后注册的业务接口")
+    @app.get("/yaodoc/late-business", tags=["业务"], summary="初始化后注册的业务接口")
     def late():
         return {"late": True}
 
     client = TestClient(app)
     # 运行时被静态挂载覆盖（初始化时的冲突检测覆盖不到）
-    assert client.get("/docs/yao-api-plus/late-business").status_code == 404
+    assert client.get("/yaodoc/late-business").status_code == 404
     # Schema 保留，且不按前缀误删；仅精确剔除三个内部数据接口
-    with caplog.at_level(logging.WARNING, logger="yao_api_plus"):
+    with caplog.at_level(logging.WARNING, logger="yaodoc"):
         spec = client.get(f"{DEFAULT_MOUNT_PATH}/openapi.json").json()
-    assert "/docs/yao-api-plus/late-business" in spec["paths"]
+    assert "/yaodoc/late-business" in spec["paths"]
     internal = {f"{DEFAULT_MOUNT_PATH}/{f}" for f in DATA_FILES}
     assert not (internal & set(spec["paths"]))
     warnings = [r for r in caplog.records if "已被文档静态挂载覆盖" in r.getMessage()]
-    assert warnings and "/docs/yao-api-plus/late-business" in warnings[0].getMessage()
+    assert warnings and "/yaodoc/late-business" in warnings[0].getMessage()
     # 同一集合只警告一次
-    with caplog.at_level(logging.WARNING, logger="yao_api_plus"):
+    with caplog.at_level(logging.WARNING, logger="yaodoc"):
         client.get(f"{DEFAULT_MOUNT_PATH}/openapi.json")
     assert len([r for r in caplog.records if "已被文档静态挂载覆盖" in r.getMessage()]) == 1
 
@@ -321,7 +323,7 @@ def test_custom_static_file_named_like_data_endpoint_is_shadowed_by_data_route()
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(DIST, tmp, dirs_exist_ok=True)
         (Path(tmp) / "config.json").write_text('{"from": "static"}', encoding="utf-8")
-        YaoAPI(app, frontend_dist=tmp)
+        YaoDoc(app, frontend_dist=tmp)
         client = TestClient(app)
         body = client.get(f"{DEFAULT_MOUNT_PATH}/config.json").json()
         assert "from" not in body and "auth_enabled" in body  # 来自数据接口，而非静态文件
@@ -332,7 +334,7 @@ def test_custom_static_file_named_like_data_endpoint_is_shadowed_by_data_route()
 # ---------------------------------------------------------------------- #
 def test_auth_rate_limit_and_security_headers_preserved_under_mount():
     app = _fastapi_app()
-    YaoAPI(app, doc_username="admin", doc_password="yao123", max_auth_failures=2)
+    YaoDoc(app, doc_username="admin", doc_password="yao123", max_auth_failures=2)
     client = TestClient(app)
     data = f"{DEFAULT_MOUNT_PATH}/openapi.json"
     assert client.get(data).status_code == 401
@@ -341,7 +343,7 @@ def test_auth_rate_limit_and_security_headers_preserved_under_mount():
 
     # 另一实例：凭证正确时数据接口可用，且页面与数据接口的安全头保留
     app_ok = _fastapi_app()
-    YaoAPI(app_ok, doc_username="admin", doc_password="yao123")
+    YaoDoc(app_ok, doc_username="admin", doc_password="yao123")
     client = TestClient(app_ok)
     page = client.get(f"{DEFAULT_MOUNT_PATH}/")
     assert page.headers.get("X-Content-Type-Options") == "nosniff"
@@ -377,9 +379,9 @@ def test_flask_contract_matches_fastapi():
     assert c.get("/yao-api/auth.json").status_code == 404
     assert c.get("/yao-api/legacy").get_json() == {"business": True}
     # 无斜杠 → 重定向（Werkzeug strict_slashes），保留查询参数
-    r = c.get("/docs/yao-api-plus?a=1", follow_redirects=False)
+    r = c.get("/yaodoc?a=1", follow_redirects=False)
     assert r.status_code in (301, 308)
-    assert "/docs/yao-api-plus/" in r.headers["Location"] and "a=1" in r.headers["Location"]
+    assert "/yaodoc/" in r.headers["Location"] and "a=1" in r.headers["Location"]
     # 自定义与多层路径
     for mount in ("/api-reference", "/internal/tools/docs"):
         app2 = _flask_app()
@@ -429,12 +431,12 @@ def test_django_contract_matches_fastapi():
     patterns = yao.urlpatterns
     # 顺序：数据接口 → 无斜杠重定向 → 页面根 → 静态文件
     expected = [
-        "docs/yao-api-plus/auth.json",
-        "docs/yao-api-plus/openapi.json",
-        "docs/yao-api-plus/config.json",
-        "docs/yao-api-plus",
-        "docs/yao-api-plus/",
-        "docs/yao-api-plus/<path:filename>",
+        "yaodoc/auth.json",
+        "yaodoc/openapi.json",
+        "yaodoc/config.json",
+        "yaodoc",
+        "yaodoc/",
+        "yaodoc/<path:filename>",
     ]
     assert [str(p.pattern) for p in patterns] == expected
     # 视图直接调用：数据接口与重定向
@@ -443,7 +445,7 @@ def test_django_contract_matches_fastapi():
     assert yao.ui_view(_django_request(), filename="").status_code == 200
     redirect = yao.redirect_to_slash(_django_request("a=1&b=2"))
     assert redirect.status_code in (301, 302)
-    assert redirect["Location"].endswith("/docs/yao-api-plus/?a=1&b=2")
+    assert redirect["Location"].endswith("/yaodoc/?a=1&b=2")
     # 自定义路径与规范化
     custom = YaoDjango(mount_path="/internal/tools/docs/", spec=spec)
     assert custom.mount_path == "/internal/tools/docs"
@@ -468,7 +470,7 @@ def test_django_contract_matches_fastapi():
 def test_cli_default_mount_and_normalized_url(monkeypatch, capsys):
     args = build_parser().parse_args(["--app", "example.cli_demo:app"])
     assert args.mount_path == DEFAULT_MOUNT_PATH
-    assert "/docs/yao-api-plus" in build_parser().format_help()
+    assert "/yaodoc" in build_parser().format_help()
 
     import uvicorn
 
@@ -483,6 +485,21 @@ def test_cli_default_mount_and_normalized_url(monkeypatch, capsys):
     assert "http://0.0.0.0:8099/api-reference/" in out
     assert "文档认证未开启" in out
     assert TestClient(seen["app"]).get("/api-reference/").status_code == 200
+
+
+def test_cli_accepts_positional_app_and_rejects_ambiguous_or_missing():
+    parser = build_parser()
+    positional = parser.parse_args(["example.cli_demo:app"])
+    assert positional.app == "example.cli_demo:app"
+    assert positional.app_option is None
+    flag = parser.parse_args(["--app", "example.cli_demo:app"])
+    assert flag.app is None
+    assert flag.app_option == "example.cli_demo:app"
+
+    with pytest.raises(SystemExit):
+        cli_main([])
+    with pytest.raises(SystemExit):
+        cli_main(["example.cli_demo:app", "--app", "example.cli_demo:app"])
 
 
 def test_cli_parser_removes_reload_option():
@@ -519,7 +536,7 @@ def test_cli_rejects_non_fastapi_app_with_clear_error(monkeypatch):
         cli_main(["--app", "unsupported:app"])
     message = str(exc.value)
     assert "Starlette" in message
-    assert "直接初始化 YaoAPI" not in message
+    assert "直接初始化 YaoDoc" not in message
     assert starlette_app.routes == routes_before
 
 

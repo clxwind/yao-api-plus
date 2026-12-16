@@ -1,10 +1,10 @@
 # yao-api 技术方案（Python 版 Knife4j · 前端自研）
 
 > **历史文档说明**：本文为原 yao-api 项目（Copyright (c) 2026 yao-api authors）的技术方案，原样保留以记录设计动机；
-> 其中提到的 `yao_api` 包与 `yao-api-serve` 命令在 yao-api-plus 中已分别更名为 `yao_api_plus` 与 `yao-api-plus-serve`。
+> 其中提到的 `yao_api` 包与 `yao-api-serve` 命令在 yao-api-plus 中已分别更名为 `yao_api_plus` 与 `yao-api-plus-serve`；yao-api-plus 后续更名为 YaoDoc，当前包名为 `yaodoc`，FastAPI 入口为 `YaoDoc`。
 
 > 版本：v0.2（前端决策更新为「完全从零自研」，去掉 3.1→3.0 桥接层）
-> 状态：历史技术方案，原项目后续已进入实现；本文不作为当前 yao-api-plus 实现说明。
+> 状态：历史技术方案，原项目后续已进入实现；本文不作为当前 YaoDoc 实现说明。
 
 ---
 

@@ -94,11 +94,11 @@ describe('doc store · 浏览器标签页标题', () => {
     setActivePinia(createPinia())
   })
 
-  it('优先使用业务系统文档标题（config.title → OpenAPI info.title），无有效标题时回退「yao-api-plus 文档」', async () => {
+  it('优先使用业务系统文档标题（config.title → OpenAPI info.title），无有效标题时回退「YaoDoc 文档」', async () => {
     const doc = useDocStore()
     // 未加载（如登录页）：回退默认标题
-    expect(doc.documentTitle).toBe('yao-api-plus 文档')
-    expect(document.title).toBe('yao-api-plus 文档')
+    expect(doc.documentTitle).toBe('YaoDoc 文档')
+    expect(document.title).toBe('YaoDoc 文档')
 
     // 加载后：config 未配置 title → 使用 OpenAPI info.title
     await doc.load()
@@ -121,7 +121,7 @@ describe('doc store · 浏览器标签页标题', () => {
     doc.spec = null
     doc.config = {}
     await nextTick()
-    expect(doc.documentTitle).toBe('yao-api-plus 文档')
-    expect(document.title).toBe('yao-api-plus 文档')
+    expect(doc.documentTitle).toBe('YaoDoc 文档')
+    expect(document.title).toBe('YaoDoc 文档')
   })
 })

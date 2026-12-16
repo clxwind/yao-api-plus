@@ -24,7 +24,7 @@ const METHOD_ORDER: HttpMethod[] = [
 
 const UNGROUPED = '(未分组)'
 
-// 读取接口的扩展排序键：优先 x-yao-api-order（yao 品牌键），兼容标准 x-order。
+// 读取接口的扩展排序键：优先 x-yao-api-order（YaoDoc 保留的既有扩展键），兼容标准 x-order。
 function readOrder(obj: unknown): number | undefined {
   const o = obj as unknown as Record<string, unknown>
   const v = o['x-yao-api-order'] ?? o['x-order']
@@ -35,7 +35,7 @@ export function normalizeSpec(spec: OpenAPISpec, config: DocConfig = {}): TagGro
   const tagOrder = config.group_order ?? []
 
   // 收集 tag 元信息（描述 / 排序），来自 spec.tags。
-  // 优先 x-yao-api-order（yao 品牌键），兼容标准 x-order。
+  // 优先 x-yao-api-order（YaoDoc 保留的既有扩展键），兼容标准 x-order。
   const tagMeta = new Map<string, { description?: string; order: number }>()
   ;(spec.tags ?? []).forEach((t: TagObject, i: number) => {
     tagMeta.set(t.name, { description: t.description, order: readOrder(t) ?? i })
@@ -75,7 +75,7 @@ export function normalizeSpec(spec: OpenAPISpec, config: DocConfig = {}): TagGro
           operation: op,
           tag,
           deprecated: op.deprecated,
-          // 优先 x-yao-api-order（yao 品牌键），兼容标准 x-order
+          // 优先 x-yao-api-order（YaoDoc 保留的既有扩展键），兼容标准 x-order
           order: readOrder(op) ?? Number.MAX_SAFE_INTEGER
         })
       }

@@ -7,13 +7,13 @@
 .sft {
   width: 100%;
   font-size: 13px;
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   overflow: hidden;
 }
 .sft-empty {
   padding: 12px 16px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .sft-head,
 .sft-row {
@@ -24,28 +24,28 @@
 }
 .sft-head {
   padding: 8px 12px;
-  background: var(--yao-api-bg);
-  border-bottom: 1px solid var(--yao-api-border);
-  color: var(--yao-api-muted);
+  background: var(--yaodoc-bg);
+  border-bottom: 1px solid var(--yaodoc-border);
+  color: var(--yaodoc-muted);
   font-size: 12px;
   font-weight: 600;
 }
 .sft-row {
   padding: 7px 12px 7px 0;
-  border-bottom: 1px solid var(--yao-api-border);
+  border-bottom: 1px solid var(--yaodoc-border);
   transition: background 0.15s;
 }
 .sft-row:last-child {
   border-bottom: none;
 }
 .sft-row:hover {
-  background: var(--yao-api-primary-soft2);
+  background: var(--yaodoc-primary-soft2);
 }
 .sft-row.is-muted {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .sft-row.is-branch .sft-name-text {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   font-style: italic;
 }
 .sft-cell {
@@ -58,7 +58,7 @@
   align-items: flex-start;
   gap: 4px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .sft-name-text {
   font-family: 'SFMono-Regular', Consolas, monospace;
@@ -73,13 +73,13 @@
   height: 16px;
   margin-top: 2px;
   cursor: pointer;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   border-radius: 4px;
   transition: transform 0.15s, color 0.15s, background 0.15s;
 }
 .sft-toggle:hover {
-  color: var(--yao-api-primary);
-  background: var(--yao-api-primary-soft);
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft);
 }
 .sft-toggle.open {
   transform: rotate(90deg);
@@ -92,8 +92,8 @@
 .sft-default code {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12.5px;
-  color: var(--yao-api-primary);
-  background: var(--yao-api-primary-soft2);
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft2);
   padding: 1px 6px;
   border-radius: 4px;
   display: inline-block;
@@ -108,22 +108,22 @@
   background: #fff4e6;
 }
 .sft-default code {
-  color: var(--yao-api-text);
-  background: var(--yao-api-bg);
+  color: var(--yaodoc-text);
+  background: var(--yaodoc-bg);
 }
 .sft-req,
 .sft-null {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .sft-req.on {
   color: #d4860b;
   font-weight: 600;
 }
 .sft-null.on {
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .sft-desc {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
 }
 .sft-desc-text {
   display: block;
@@ -135,9 +135,9 @@
   padding: 0 6px;
   font-size: 11.5px;
   line-height: 18px;
-  color: var(--yao-api-muted);
-  background: var(--yao-api-bg);
-  border: 1px solid var(--yao-api-border);
+  color: var(--yaodoc-muted);
+  background: var(--yaodoc-bg);
+  border: 1px solid var(--yaodoc-border);
   border-radius: 10px;
   font-family: 'SFMono-Regular', Consolas, monospace;
   max-width: 100%;
@@ -152,8 +152,8 @@
   border-color: #f3d19e;
 }
 .sft-tag.info {
-  color: var(--yao-api-primary);
-  background: var(--yao-api-primary-soft2);
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft2);
 }
 .sft-tag-icon {
   vertical-align: -2px;
@@ -164,33 +164,33 @@
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 0;
-  background: var(--yao-api-panel);
-  border-bottom: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-panel);
+  border-bottom: 1px solid var(--yaodoc-border);
   font-size: 12px;
 }
 .sft-group-label {
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .sft-group-hint {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 
 /* 示例 / 代码 token 颜色（各主题共用，暗色下适当提亮） */
 :root {
-  --yao-api-tok-key: #1677ff;
-  --yao-api-tok-str: #18a058;
-  --yao-api-tok-num: #d4860b;
-  --yao-api-tok-bool: #9254de;
-  --yao-api-tok-null: #7b8794;
-  --yao-api-tok-punct: #6b7280;
+  --yaodoc-tok-key: #1677ff;
+  --yaodoc-tok-str: #18a058;
+  --yaodoc-tok-num: #d4860b;
+  --yaodoc-tok-bool: #9254de;
+  --yaodoc-tok-null: #7b8794;
+  --yaodoc-tok-punct: #6b7280;
 }
 :root.dark {
-  --yao-api-tok-key: #69a3ff;
-  --yao-api-tok-str: #5cc089;
-  --yao-api-tok-num: #f0a55a;
-  --yao-api-tok-bool: #b794f4;
-  --yao-api-tok-null: #8b8b8b;
-  --yao-api-tok-punct: #9a9a9a;
+  --yaodoc-tok-key: #69a3ff;
+  --yaodoc-tok-str: #5cc089;
+  --yaodoc-tok-num: #f0a55a;
+  --yaodoc-tok-bool: #b794f4;
+  --yaodoc-tok-null: #8b8b8b;
+  --yaodoc-tok-punct: #9a9a9a;
 }

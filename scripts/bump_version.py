@@ -1,13 +1,13 @@
-"""维护 yao-api-plus 的版本号声明。
+"""维护 YaoDoc 的版本号声明。
 
 同步更新五个文件中的六个项目版本字段：
 
 - pyproject.toml
-- src/yao_api_plus/__init__.py
+- src/yaodoc/__init__.py
 - frontend/package.json
 - frontend/package-lock.json 顶层 version
 - frontend/package-lock.json packages[""].version
-- uv.lock（yao-api-plus 包自身的版本）
+- uv.lock（YaoDoc 包自身的版本）
 
 用法：
     uv run python scripts/bump_version.py patch          # 0.2.1 -> 0.2.2
@@ -30,7 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
-INIT = ROOT / "src" / "yao_api_plus" / "__init__.py"
+INIT = ROOT / "src" / "yaodoc" / "__init__.py"
 PACKAGE_JSON = ROOT / "frontend" / "package.json"
 PACKAGE_LOCK = ROOT / "frontend" / "package-lock.json"
 UV_LOCK = ROOT / "uv.lock"
@@ -50,7 +50,7 @@ def _read_init_version() -> str:
     text = INIT.read_text(encoding="utf-8")
     match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', text)
     if not match:
-        sys.exit("[bump] 未能在 src/yao_api_plus/__init__.py 中读取 __version__")
+        sys.exit("[bump] 未能在 src/yaodoc/__init__.py 中读取 __version__")
     return match.group(1)
 
 
@@ -81,7 +81,7 @@ def read_versions() -> dict[str, str]:
     package_version, lock_top_version, lock_root_version = _read_frontend_versions()
     return {
         "pyproject.toml": pyproject_version,
-        "src/yao_api_plus/__init__.py": _read_init_version(),
+        "src/yaodoc/__init__.py": _read_init_version(),
         "frontend/package.json": package_version,
         "frontend/package-lock.json 顶层版本": lock_top_version,
         'frontend/package-lock.json packages[""] 版本': lock_root_version,
@@ -147,7 +147,7 @@ def _write(new_version: str) -> None:
         r'(__version__\s*=\s*")[^"]+(")',
         itext,
         new_version,
-        "src/yao_api_plus/__init__.py",
+        "src/yaodoc/__init__.py",
     )
 
     jtext = PACKAGE_JSON.read_text(encoding="utf-8")
@@ -191,7 +191,7 @@ def _write(new_version: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="维护 yao-api-plus 版本声明")
+    ap = argparse.ArgumentParser(description="维护 YaoDoc 版本声明")
     action = ap.add_mutually_exclusive_group(required=True)
     action.add_argument("part", nargs="?", choices=["major", "minor", "patch"], help="自增级别")
     action.add_argument("--set", dest="explicit", help="直接指定版本号 X.Y.Z")

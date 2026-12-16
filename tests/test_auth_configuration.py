@@ -11,11 +11,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from yao_api_plus import YaoAPI, YaoDjango, YaoFlask
-from yao_api_plus.auth import resolve_auth_enabled
+from yaodoc import YaoDjango, YaoDoc, YaoFlask
+from yaodoc.auth import resolve_auth_enabled
 
 SPEC = {"openapi": "3.1.0", "info": {"title": "Auth"}, "paths": {"/x": {"get": {}}}}
-MOUNT = "/docs/yao-api-plus"
+MOUNT = "/yaodoc"
 
 
 def _basic(password: str, user: str = "admin") -> str:
@@ -46,7 +46,7 @@ def test_resolve_auth_enabled_only_accepts_both_or_neither():
 )
 def test_all_adapters_reject_incomplete_auth_without_leaking_password(username, password):
     cases = [
-        lambda: YaoAPI(FastAPI(), doc_username=username, doc_password=password),
+        lambda: YaoDoc(FastAPI(), doc_username=username, doc_password=password),
         lambda: YaoFlask(None, spec=SPEC, auth_username=username, doc_password=password),
         lambda: YaoDjango(spec=SPEC, auth_username=username, doc_password=password),
     ]
@@ -59,7 +59,7 @@ def test_all_adapters_reject_incomplete_auth_without_leaking_password(username, 
 @pytest.mark.parametrize("username,password", [(None, None), ("", ""), ("admin", "secret")])
 def test_fastapi_auth_matrix(username, password):
     app = FastAPI()
-    YaoAPI(app, doc_username=username, doc_password=password)
+    YaoDoc(app, doc_username=username, doc_password=password)
     client = TestClient(app)
     required = bool(username and password)
     assert client.get(f"{MOUNT}/auth.json").json()["required"] is required

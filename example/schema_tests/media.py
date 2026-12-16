@@ -127,7 +127,7 @@ async def octet_stream(request: Request) -> dict:
     openapi_extra={
         "requestBody": {
             "required": True,
-            "content": {"text/plain": {"schema": {"type": "string"}, "example": "hello yao-api-plus"}},
+            "content": {"text/plain": {"schema": {"type": "string"}, "example": "hello YaoDoc"}},
         },
         "responses": {200: {"description": "回显文本", "content": {"text/plain": {"schema": {"type": "string"}}}}},
     },
@@ -191,4 +191,4 @@ async def json_or_form(payload: JsonBody, tag: Annotated[str | None, Form(descri
     "responses": {200: {"description": "二进制文件内容", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}}
 })
 def download() -> Response:
-    return Response(content=b"yao-api-plus demo binary", media_type="application/octet-stream", headers={"Content-Disposition": 'attachment; filename="demo.bin"'})
+    return Response(content=b"YaoDoc demo binary", media_type="application/octet-stream", headers={"Content-Disposition": 'attachment; filename="demo.bin"'})

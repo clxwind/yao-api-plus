@@ -606,20 +606,20 @@ async function copyCode(text: string): Promise<void> {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 16px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .detail-summary {
   margin: 12px 0 4px;
   font-size: 18px;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .detail-desc {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   font-size: 14px;
   line-height: 1.7;
 }
 .detail-desc :deep(pre) {
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   padding: 12px;
   border-radius: 6px;
   overflow: auto;
@@ -629,17 +629,17 @@ async function copyCode(text: string): Promise<void> {
 }
 .detail-inner-tabs {
   margin-top: 4px;
-  border-radius: var(--yao-api-radius);
+  border-radius: var(--yaodoc-radius);
 }
 /* 头部按卡片圆角裁切：border-card 选中项是不透明白底矩形，不裁切会盖住顶部圆角。
    overflow 仅作用于 Tabs 头部（内部只有 Tab 项与滚动箭头，均在头部范围内），
    不影响下级内容区与其他组件；EP 的焦点轮廓为 outline-offset: -2px，不会被裁切 */
 .detail-inner-tabs :deep(.el-tabs__header) {
-  border-radius: var(--yao-api-radius) var(--yao-api-radius) 0 0;
+  border-radius: var(--yaodoc-radius) var(--yaodoc-radius) 0 0;
   overflow: hidden;
 }
 .detail-inner-tabs :deep(.el-tabs__content) {
-  padding: var(--yao-api-space-lg);
+  padding: var(--yaodoc-space-lg);
 }
 
 /* ---- 区块 ---- */
@@ -655,13 +655,13 @@ async function copyCode(text: string): Promise<void> {
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .sec-count {
   font-size: 11px;
   font-weight: 500;
-  color: var(--yao-api-muted);
-  background: var(--yao-api-bg);
+  color: var(--yaodoc-muted);
+  background: var(--yaodoc-bg);
   border-radius: 9px;
   padding: 0 7px;
   line-height: 17px;
@@ -679,24 +679,24 @@ async function copyCode(text: string): Promise<void> {
 .rb-ct-text {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
-  color: var(--yao-api-subtext);
-  background: var(--yao-api-bg);
-  border: 1px solid var(--yao-api-border);
+  color: var(--yaodoc-subtext);
+  background: var(--yaodoc-bg);
+  border: 1px solid var(--yaodoc-border);
   border-radius: 4px;
   padding: 1px 8px;
 }
 .rb-model {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .rb-model code,
 .header-tag code {
   font-family: 'SFMono-Regular', Consolas, monospace;
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
 }
 .rb-desc {
   font-size: 13px;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   margin-bottom: 8px;
 }
 
@@ -707,8 +707,8 @@ async function copyCode(text: string): Promise<void> {
 .ptype {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12.5px;
-  color: var(--yao-api-primary);
-  background: var(--yao-api-primary-soft2);
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft2);
   padding: 1px 6px;
   border-radius: 4px;
 }
@@ -721,8 +721,8 @@ async function copyCode(text: string): Promise<void> {
 
 /* ---- 响应状态表 ---- */
 .stable {
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   overflow: hidden;
   margin-top: 6px;
 }
@@ -735,15 +735,15 @@ async function copyCode(text: string): Promise<void> {
 }
 .stable-head {
   padding: 8px 12px;
-  background: var(--yao-api-bg);
-  border-bottom: 1px solid var(--yao-api-border);
-  color: var(--yao-api-muted);
+  background: var(--yaodoc-bg);
+  border-bottom: 1px solid var(--yaodoc-border);
+  color: var(--yaodoc-muted);
   font-size: 12px;
   font-weight: 600;
 }
 .stable-row {
   padding: 7px 12px;
-  border-bottom: 1px solid var(--yao-api-border);
+  border-bottom: 1px solid var(--yaodoc-border);
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -751,11 +751,11 @@ async function copyCode(text: string): Promise<void> {
   border-bottom: none;
 }
 .stable-row:hover {
-  background: var(--yao-api-primary-soft2);
+  background: var(--yaodoc-primary-soft2);
 }
 .stable-row.active {
-  background: var(--yao-api-primary-soft);
-  box-shadow: inset 3px 0 0 var(--yao-api-primary);
+  background: var(--yaodoc-primary-soft);
+  box-shadow: inset 3px 0 0 var(--yaodoc-primary);
 }
 .stable-row.unresolved {
   color: #d4860b;
@@ -764,7 +764,7 @@ async function copyCode(text: string): Promise<void> {
   min-width: 0;
   word-break: break-all;
   font-size: 13px;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
 }
 .scode {
   display: inline-block;
@@ -792,7 +792,7 @@ async function copyCode(text: string): Promise<void> {
 }
 .st-default {
   color: #7b8794;
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
 }
 .resp-detail {
   margin-top: 16px;
@@ -802,7 +802,7 @@ async function copyCode(text: string): Promise<void> {
 }
 .headers-title {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   margin-bottom: 2px;
 }
 .header-tag {
@@ -822,10 +822,10 @@ async function copyCode(text: string): Promise<void> {
 .notice {
   padding: 10px 12px;
   font-size: 13px;
-  color: var(--yao-api-subtext);
-  background: var(--yao-api-bg);
-  border: 1px dashed var(--yao-api-border);
-  border-radius: var(--yao-api-radius-sm);
+  color: var(--yaodoc-subtext);
+  background: var(--yaodoc-bg);
+  border: 1px dashed var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius-sm);
 }
 .notice.warn {
   color: #d4860b;
@@ -834,7 +834,7 @@ async function copyCode(text: string): Promise<void> {
 }
 .notice.muted,
 .muted {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .notice-sub {
   font-size: 12px;
@@ -845,16 +845,16 @@ async function copyCode(text: string): Promise<void> {
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   font-size: 13px;
 }
 .unstructured-label {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   font-size: 12px;
 }
 .unstructured-desc {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
 }
 
 /* ---- 代码块（Open / Script） ---- */
@@ -862,8 +862,8 @@ async function copyCode(text: string): Promise<void> {
   margin-bottom: 12px;
 }
 .code-card {
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   overflow: hidden;
 }
 .code-head {
@@ -871,23 +871,23 @@ async function copyCode(text: string): Promise<void> {
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px 6px 12px;
-  background: var(--yao-api-bg);
-  border-bottom: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-bg);
+  border-bottom: 1px solid var(--yaodoc-border);
 }
 .code-lang {
   font-size: 12px;
   font-weight: 600;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .code-body {
   margin: 0;
   padding: 12px 14px;
-  background: var(--yao-api-panel);
+  background: var(--yaodoc-panel);
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-all;

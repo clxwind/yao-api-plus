@@ -1,4 +1,4 @@
-"""发布预检脚本的目录安全与产物数量回归测试。
+"""发布预检与前端产物同步脚本的安全回归测试。
 
 所有目录操作都在 pytest 的独立临时目录内完成，不接触真实仓库的
 dist-preflight/ 或正式 dist/。
@@ -24,9 +24,33 @@ def _load_publish_module():
     return module
 
 
+def _load_sync_module():
+    spec = importlib.util.spec_from_file_location(
+        "yao_sync_ui_dist_script", ROOT / "scripts" / "sync_ui_dist.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture
 def publish():
     return _load_publish_module()
+
+
+@pytest.fixture
+def sync_ui_dist():
+    return _load_sync_module()
+
+
+def _prepare_sync_tree(tmp_path: Path, index_html: str) -> tuple[Path, Path]:
+    src = tmp_path / "frontend-dist"
+    dst = tmp_path / "ui-dist"
+    (src / "assets").mkdir(parents=True)
+    (src / "index.html").write_text(index_html, encoding="utf-8")
+    (src / "assets" / "app.js").write_text("console.log('ok')\n", encoding="utf-8")
+    return src, dst
 
 
 def _create_directory_link(link: Path, target: Path) -> str:
@@ -178,3 +202,69 @@ def test_release_artifacts_requires_exactly_one_wheel_and_sdist(publish, tmp_pat
     (output / "notes.txt").write_text("unknown", encoding="utf-8")
     with pytest.raises(publish.PublishError, match="无法安全清理"):
         publish.release_artifacts(output)
+
+
+@pytest.mark.parametrize(
+    "asset_path",
+    [
+        "/yaodoc/assets/app.js",
+        "/docs/yaodoc/assets/app.js",
+        "/yao-api/assets/app.js",
+        "/docs/yao-api/assets/app.js",
+        "/yao-api-plus/assets/app.js",
+        "/docs/yao-api-plus/assets/app.js",
+    ],
+)
+def test_sync_ui_dist_rejects_brand_absolute_asset_paths(
+    sync_ui_dist, monkeypatch, capsys, tmp_path, asset_path
+):
+    index = f'<script type="module" src="{asset_path}"></script>'
+    src, dst = _prepare_sync_tree(tmp_path, index)
+    monkeypatch.setattr(sync_ui_dist, "SRC", src)
+    monkeypatch.setattr(sync_ui_dist, "DST", dst)
+
+    assert sync_ui_dist.main() == 1
+    out = capsys.readouterr().out
+    assert "品牌绝对路径资源引用" in out
+    assert asset_path in out
+    assert "历史构建产物" in out
+    assert not dst.exists()
+
+
+def test_sync_ui_dist_rejects_other_absolute_asset_paths(
+    sync_ui_dist, monkeypatch, capsys, tmp_path
+):
+    index = '<script type="module" src="/static/assets/app.js"></script>'
+    src, dst = _prepare_sync_tree(tmp_path, index)
+    monkeypatch.setattr(sync_ui_dist, "SRC", src)
+    monkeypatch.setattr(sync_ui_dist, "DST", dst)
+
+    assert sync_ui_dist.main() == 1
+    out = capsys.readouterr().out
+    assert "含绝对路径资源引用" in out
+    assert "/static/assets/app.js" in out
+    assert not dst.exists()
+
+
+def test_sync_ui_dist_skips_current_and_legacy_mock_directories(
+    sync_ui_dist, monkeypatch, capsys, tmp_path
+):
+    index = '<script type="module" src="./assets/app.js"></script>'
+    src, dst = _prepare_sync_tree(tmp_path, index)
+    for name in ("yaodoc", "yao-api"):
+        mock = src / name
+        mock.mkdir()
+        (mock / "auth.json").write_text('{"required": false}', encoding="utf-8")
+    monkeypatch.setattr(sync_ui_dist, "SRC", src)
+    monkeypatch.setattr(sync_ui_dist, "DST", dst)
+
+    assert sync_ui_dist.main() == 0
+    out = capsys.readouterr().out
+    assert "yaodoc/" in out and "yao-api/" in out
+    assert "将在复制时跳过" in out
+    assert "publicDir 应为 false" in out
+    assert (dst / "index.html").is_file()
+    assert (dst / "assets" / "app.js").is_file()
+    assert not (dst / "yaodoc").exists()
+    assert not (dst / "yao-api").exists()
+    assert not list(dst.rglob("auth.json"))

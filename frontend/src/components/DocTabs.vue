@@ -106,8 +106,8 @@ function handleContextMenu(id: string, event: MouseEvent): void {
   align-items: flex-end;
   gap: 4px;
   padding: 8px 8px 0;
-  border-bottom: 1px solid var(--yao-api-border);
-  background: var(--yao-api-panel);
+  border-bottom: 1px solid var(--yaodoc-border);
+  background: var(--yaodoc-panel);
   overflow-x: auto;
   overflow-y: hidden;
   flex: none;
@@ -118,7 +118,7 @@ function handleContextMenu(id: string, event: MouseEvent): void {
   height: 4px;
 }
 .doc-tabs::-webkit-scrollbar-thumb {
-  background: var(--yao-api-border);
+  background: var(--yaodoc-border);
   border-radius: 2px;
 }
 .tab-item {
@@ -127,11 +127,11 @@ function handleContextMenu(id: string, event: MouseEvent): void {
   gap: 6px;
   max-width: 180px;
   padding: 8px 12px 8px 10px;
-  border: 1px solid var(--yao-api-border);
+  border: 1px solid var(--yaodoc-border);
   border-bottom: none;
   border-radius: 8px 8px 0 0;
-  background: var(--yao-api-bg);
-  color: var(--yao-api-subtext);
+  background: var(--yaodoc-bg);
+  color: var(--yaodoc-subtext);
   font-size: 13px;
   cursor: pointer;
   user-select: none;
@@ -139,13 +139,13 @@ function handleContextMenu(id: string, event: MouseEvent): void {
   white-space: nowrap;
 }
 .tab-item:hover {
-  background: var(--yao-api-primary-soft2);
+  background: var(--yaodoc-primary-soft2);
 }
 .tab-item.active {
-  background: var(--yao-api-bg);
-  color: var(--yao-api-text);
-  border-color: var(--yao-api-border);
-  border-bottom: 1px solid var(--yao-api-bg);
+  background: var(--yaodoc-bg);
+  color: var(--yaodoc-text);
+  border-color: var(--yaodoc-border);
+  border-bottom: 1px solid var(--yaodoc-bg);
   margin-bottom: -1px;
   font-weight: 600;
 }
@@ -162,14 +162,14 @@ function handleContextMenu(id: string, event: MouseEvent): void {
   flex: none;
   margin-left: 2px;
   font-size: 14px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   border-radius: 4px;
   padding: 2px;
   transition: background 0.15s, color 0.15s;
 }
 .tab-close:hover {
-  background: var(--yao-api-primary-soft);
-  color: var(--yao-api-primary);
+  background: var(--yaodoc-primary-soft);
+  color: var(--yaodoc-primary);
 }
 .home-tab .tab-badge {
   transform: none;

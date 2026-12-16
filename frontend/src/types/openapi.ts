@@ -282,7 +282,7 @@ export interface GlobalHeader {
   example?: string
 }
 
-// 自定义文档页：由 yao-api-plus 托管的 Markdown，前端渲染为特殊标签。
+// 自定义文档页：由 YaoDoc 托管的 Markdown，前端渲染为特殊标签。
 export interface CustomDoc {
   name: string
   markdown: string

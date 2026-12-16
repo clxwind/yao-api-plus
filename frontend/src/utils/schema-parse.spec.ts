@@ -2,7 +2,7 @@
  * 统一 OpenAPI / Schema 解析层测试基线。
  *
  * 数据来源：
- * - demo-openapi.json：丰富版演示应用经 yao-api-plus 端点实际返回的 OpenAPI 快照（真实案例）；
+ * - demo-openapi.json：丰富版演示应用经 YaoDoc 端点实际返回的 OpenAPI 快照（真实案例）；
  * - schema-features.openapi.json：演示应用无法自然生成的特性夹具（循环引用、allOf/oneOf、
  *   3.1 type 数组、外部引用、PathItem 参数覆盖、多 Content-Type 等）；
  * - openapi-30.openapi.json / openapi-31.openapi.json：合法的 3.0.3 与 3.1.0 版本语义夹具

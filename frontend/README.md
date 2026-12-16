@@ -1,6 +1,6 @@
-# yao-api-plus 前端
+# YaoDoc 前端
 
-yao-api-plus 的文档前端，使用 Vue 3、Vite、TypeScript、Pinia 与 Element Plus 自研界面。后端负责挂载构建产物及提供 OpenAPI / 文档配置 / 鉴权状态数据。
+YaoDoc 的文档前端，使用 Vue 3、Vite、TypeScript、Pinia 与 Element Plus 自研界面。后端负责挂载构建产物及提供 OpenAPI / 文档配置 / 鉴权状态数据。
 
 当前实现范围包括：分组树与接口搜索、接口详情、Schema 字段树与请求/响应示例、在线调试与全局参数、模拟响应、文档登录、自定义 Markdown 文档、多标签页状态、主题切换，以及 Markdown / HTML / Word / PDF 离线导出。
 
@@ -32,7 +32,7 @@ frontend/
 ```bash
 npm ci
 npm run dev
-# 访问 http://localhost:5173/docs/yao-api-plus/
+# 访问 http://localhost:5173/yaodoc/
 ```
 
 未启动后端时，文档数据接口由 `public/*.json` 提供，前端可独立开发预览。联调本地后端时，先启动 FastAPI / Flask / Django 应用，再运行：
@@ -46,7 +46,7 @@ $env:VITE_USE_BACKEND = "true"
 npm run dev
 ```
 
-开发服务器将 `/docs/yao-api-plus/` 下的 `openapi.json`、`config.json`、`auth.json` 代理到后端，默认 `http://localhost:8000`，配置见 `vite.config.ts`。
+开发服务器将 `/yaodoc/` 下的 `openapi.json`、`config.json`、`auth.json` 代理到后端，默认 `http://localhost:8000`，配置见 `vite.config.ts`。
 
 内部数据接口地址由 `src/api/openapi.ts` 按当前文档页面 URL 解析，与在线调试的业务请求地址（由 OpenAPI `servers`、部署前缀或手动 Base URL 解析）是两套独立规则。
 
@@ -59,7 +59,7 @@ cd ..
 uv run python scripts/sync_ui_dist.py
 ```
 
-生产配置使用相对 `base: './'`，同一份产物可以挂载到任意合法 `mount_path`；`publicDir: false` 确保开发 Mock 不进入发布产物；`sourcemap: false` 确保生产 JS 不生成也不引用 source map。构建结果同步到 `src/yao_api_plus/ui/dist`，该目录随 Python 包分发，安装后无需 Node.js 或前端源码。
+生产配置使用相对 `base: './'`，同一份产物可以挂载到任意合法 `mount_path`；`publicDir: false` 确保开发 Mock 不进入发布产物；`sourcemap: false` 确保生产 JS 不生成也不引用 source map。构建结果同步到 `src/yaodoc/ui/dist`，该目录随 Python 包分发，安装后无需 Node.js 或前端源码。
 
 `scripts/sync_ui_dist.py` 会校验 `index.html` 的相对资源引用、资源文件存在性，以及不存在 source map 文件或 `sourceMappingURL` 引用。
 

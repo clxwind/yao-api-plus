@@ -1,10 +1,10 @@
-"""CLI 演示用纯 FastAPI 应用（不自带 YaoAPI，交给 `yao-api-plus-serve` 挂载文档）。
+"""CLI 演示用纯 FastAPI 应用（不自带 YaoDoc，交给 `yaodoc` 挂载文档）。
 
-用于验证 yao-api-plus 命令行入口：
+用于验证 YaoDoc 命令行入口：
 
-    uv run yao-api-plus-serve --app example.cli_demo:app --port 8011 --doc-username admin --doc-password demo123
+    uv run yaodoc example.cli_demo:app --port 8011 --doc-username admin --doc-password demo123
     # 或以模块方式运行：
-    uv run python -m yao_api_plus.cli --app example.cli_demo:app --port 8011
+    uv run python -m yaodoc.cli example.cli_demo:app --port 8011
 """
 from fastapi import FastAPI
 

@@ -8,7 +8,7 @@ name: Release to PyPI (manual, Trusted Publishing)
 # - 构建 Job 只读代码、构建并上传产物；只有发布 Job 拥有 id-token: write，
 #   且运行在受保护的 release Environment 中；
 # - 首次使用前需由维护者在 PyPI 配置 Trusted Publisher：
-#   owner=clxwind, repository=yao-api-plus, workflow=release.yml, environment=release。
+#   owner=clxwind, repository=yaodoc, workflow=release.yml, environment=release。
 on:
   workflow_dispatch:
     inputs:
@@ -105,6 +105,7 @@ jobs:
           from pathlib import Path
 
           expected = os.environ["RELEASE_TAG"].removeprefix("v")
+          expected_name = "yaodoc"
           wheels = sorted(Path("dist").glob("*.whl"))
           sdists = sorted(Path("dist").glob("*.tar.gz"))
           if len(wheels) != 1 or len(sdists) != 1:
@@ -119,12 +120,20 @@ jobs:
 
           wheel_version = wheel_meta["Version"]
           sdist_version = sdist_meta["Version"]
+          if wheel_meta["Name"] != expected_name or sdist_meta["Name"] != expected_name:
+              raise SystemExit(
+                  f"artifact names do not match {expected_name}: "
+                  f"wheel={wheel_meta['Name']}, sdist={sdist_meta['Name']}"
+              )
           if {wheel_version, sdist_version} != {expected}:
               raise SystemExit(
                   f"artifact versions do not match tag {expected}: "
                   f"wheel={wheel_version}, sdist={sdist_version}"
               )
-          print(f"distribution metadata matches {expected}: {wheels[0].name}, {sdists[0].name}")
+          print(
+              f"distribution metadata matches {expected_name} {expected}: "
+              f"{wheels[0].name}, {sdists[0].name}"
+          )
           PY
 
       - name: Upload distributions

@@ -16,7 +16,7 @@ env/
 # 前端构建中间产物（由 Docker 多阶段重新构建）
 frontend/dist/
 frontend/node_modules/
-src/yao_api_plus/ui/dist/
+src/yaodoc/ui/dist/
 
 # 测试 / CI / 元数据
 .github/

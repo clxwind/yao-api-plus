@@ -43,11 +43,11 @@ describe('instanceId · 实例标识解析', () => {
   })
 
   it('包含反向代理部署路径', () => {
-    expect(instanceId('https://example.com/svc/docs/yao-api-plus/')).toBe(
-      'https://example.com/svc/docs/yao-api-plus/'
+    expect(instanceId('https://example.com/svc/yaodoc/')).toBe(
+      'https://example.com/svc/yaodoc/'
     )
-    expect(instanceId('https://example.com/svc/docs/yao-api-plus/')).not.toBe(
-      instanceId('https://example.com/other/docs/yao-api-plus/')
+    expect(instanceId('https://example.com/svc/yaodoc/')).not.toBe(
+      instanceId('https://example.com/other/yaodoc/')
     )
   })
 
@@ -61,13 +61,13 @@ describe('instanceId · 实例标识解析', () => {
     expect(instanceId('http://h:8000/api-reference/')).not.toBe(instanceId('https://h:8000/api-reference/'))
   })
 
-  it('键格式：yao-api-plus 前缀 + 实例标识 + 数据键，与原版 yao-api 的固定键不同', () => {
-    expect(instanceStoragePrefix(A)).toBe('yao-api-plus:http://h:8000/api-reference/:')
-    expect(instanceStorageKey('auth', A)).toBe('yao-api-plus:http://h:8000/api-reference/:auth')
+  it('键格式：yaodoc 前缀 + 实例标识 + 数据键，与原版 yao-api 的固定键不同', () => {
+    expect(instanceStoragePrefix(A)).toBe('yaodoc:http://h:8000/api-reference/:')
+    expect(instanceStorageKey('auth', A)).toBe('yaodoc:http://h:8000/api-reference/:auth')
     // 原版 yao-api 使用无命名空间的固定键（如 yao-api-auth），两者互不重叠
     expect(instanceStorageKey('auth', A)).not.toBe('yao-api-auth')
     expect(instanceStorageKey('global-params', A)).not.toBe('yao-api-global-params')
-    expect(instanceStorageKey('auth', A).startsWith('yao-api-plus:')).toBe(true)
+    expect(instanceStorageKey('auth', A).startsWith('yaodoc:')).toBe(true)
   })
 })
 
@@ -156,11 +156,15 @@ describe('实例级存储隔离', () => {
     expect(freshStores().ui.theme).toBe('green')
   })
 
-  it('旧版固定存储键不被读取、迁移或删除', () => {
+  it('旧版固定存储键及旧名称实例命名空间数据不被读取、迁移或删除', () => {
     // 预置原版 / 旧版使用的固定键
     localStorage.setItem('yao-api-global-params', JSON.stringify([{ id: 'l', name: 'X-Old', value: 'legacy', type: 'header' }]))
     localStorage.setItem('yao-api-ui-theme', 'dark')
     sessionStorage.setItem('yao-api-auth', 'Basic bGVnYWN5')
+    const oldPrefix = 'yao-api-plus:http://h:8000/api-reference/:'
+    localStorage.setItem(`${oldPrefix}global-params`, JSON.stringify([{ id: 'o', name: 'X-YaoApiPlus', value: 'old', type: 'header' }]))
+    localStorage.setItem(`${oldPrefix}ui-theme`, 'green')
+    sessionStorage.setItem(`${oldPrefix}auth`, 'Basic b2xk')
 
     use(A)
     const { gp, ui } = freshStores()
@@ -174,8 +178,11 @@ describe('实例级存储隔离', () => {
     expect(localStorage.getItem('yao-api-global-params')).toContain('X-Old')
     expect(localStorage.getItem('yao-api-ui-theme')).toBe('dark')
     expect(sessionStorage.getItem('yao-api-auth')).toBe('Basic bGVnYWN5')
-    // 存储中仅有实例命名空间键（yao-api-plus: 前缀）与预置的旧键
+    expect(localStorage.getItem(`${oldPrefix}global-params`)).toContain('X-YaoApiPlus')
+    expect(localStorage.getItem(`${oldPrefix}ui-theme`)).toBe('green')
+    expect(sessionStorage.getItem(`${oldPrefix}auth`)).toBe('Basic b2xk')
+    // 存储中仅有当前实例命名空间键（yaodoc: 前缀）与预置的旧键
     const keys = { ...localStorage }
-    expect(Object.keys(keys).filter((k) => k.startsWith('yao-api-plus:'))).toEqual([instanceStorageKey('global-params')])
+    expect(Object.keys(keys).filter((k) => k.startsWith('yaodoc:'))).toEqual([instanceStorageKey('global-params')])
   })
 })

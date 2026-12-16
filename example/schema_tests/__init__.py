@@ -1,6 +1,6 @@
 """Schema 特性测试接口（example/schema_tests）。
 
-本包仅用于演示与人工验收，不属于 yao_api_plus 库运行时代码。按特性拆分为多个 router 模块，
+本包仅用于演示与人工验收，不属于 yaodoc 库运行时代码。按特性拆分为多个 router 模块，
 每个接口聚焦一个或几个 OpenAPI Schema 特性，接口 summary / description 说明其测试目的。
 
 分组（tags）与模块对应关系：

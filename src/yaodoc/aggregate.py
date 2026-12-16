@@ -1,7 +1,7 @@
 """多服务 OpenAPI 聚合（可选）。
 
 把多个远程服务的 ``/openapi.json`` 拉取下来，合并 paths / components.schemas /
-tags 到主 spec，给前端一个统一入口。合并在 ``YaoAPI`` 初始化时同步完成并缓存，
+tags 到主 spec，给前端一个统一入口。合并在 ``YaoDoc`` 初始化时同步完成并缓存，
 避免每次请求都打远程。
 
 来源语义：合并时为来自远程服务的 Path Item 打上 ``x-yao-api-source``

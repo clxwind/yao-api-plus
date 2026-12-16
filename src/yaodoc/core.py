@@ -1,16 +1,16 @@
-"""yao_api_plus 核心：把自研前端挂载到应用，并提供 spec / config / 鉴权。
+"""yaodoc 核心：把自研前端挂载到应用，并提供 spec / config / 鉴权。
 
 典型用法（FastAPI）：
 
     from fastapi import FastAPI
-    from yao_api_plus import YaoAPI
+    from yaodoc import YaoDoc
 
     app = FastAPI(title="订单服务")
 
     # 默认直接用包内置的前端（pip 安装时已随 wheel 打包进来），无需自己 build：
-    YaoAPI(
+    YaoDoc(
         app,
-        mount_path="/docs/yao-api-plus",   # 可省略；页面、静态资源与内部数据接口统一位于该路径下
+        mount_path="/yaodoc",   # 可省略；页面、静态资源与内部数据接口统一位于该路径下
         title="订单服务 API",
         description="订单、支付、用户相关接口文档",
         version="1.0.0",
@@ -25,7 +25,7 @@
     )
 
     # 仅当你想用自己 build 的前端时才传 frontend_dist（相对/绝对路径均可）：
-    # YaoAPI(app, frontend_dist="frontend/dist")
+    # YaoDoc(app, frontend_dist="frontend/dist")
 
 路径契约：``{mount_path}/`` 为文档页面，``{mount_path}/assets/*`` 为静态资源，
 ``{mount_path}/{auth,openapi,config}.json`` 为内部数据接口；无末尾斜杠访问页面时重定向到带斜杠地址。
@@ -74,7 +74,7 @@ class UnsupportedAppError(TypeError):
     def __init__(self, app_type: str) -> None:
         self.app_type = app_type
         super().__init__(
-            f"YaoAPI 仅支持 FastAPI 应用（含其子类），不支持纯 Starlette 或其他 ASGI 应用；收到 {app_type}"
+            f"YaoDoc 仅支持 FastAPI 应用（含其子类），不支持纯 Starlette 或其他 ASGI 应用；收到 {app_type}"
         )
 
 
@@ -101,7 +101,7 @@ class _SecureStaticFiles(StaticFiles):
         return resp
 
 
-class YaoAPI:
+class YaoDoc:
     def __init__(
         self,
         app: Any,
@@ -159,7 +159,7 @@ class YaoAPI:
         self.dist = dist
 
         # 聚合：初始化时同步拉取远程 spec 并缓存；主 spec 每次请求时再取，
-        # 避免用户在 YaoAPI 初始化之后才 include_router 导致接口缺失。
+        # 避免用户在 YaoDoc 初始化之后才 include_router 导致接口缺失。
         self._remote_specs: List[Dict[str, Any]] = []
         self.aggregation_errors: List[str] = []
         if aggregation:
@@ -203,14 +203,14 @@ class YaoAPI:
             try:
                 spec = self.app.openapi()
             except Exception as exc:  # noqa: BLE001
-                logging.getLogger("yao_api_plus").warning(
+                logging.getLogger("yaodoc").warning(
                     "app.openapi() 生成 spec 失败，将返回空 paths: %s", exc
                 )
                 spec = {"openapi": "3.1.0", "info": {}, "paths": {}}
         else:
             spec = {"openapi": "3.1.0", "info": {}, "paths": {}}
 
-        # YaoAPI 显式传入的 title/description/version 优先级高于 FastAPI app.info
+        # YaoDoc 显式传入的 title/description/version 优先级高于 FastAPI app.info
         info = spec.setdefault("info", {})
         if self.title:
             info["title"] = self.title
@@ -223,7 +223,7 @@ class YaoAPI:
         return spec
 
     def _get_spec(self) -> Dict[str, Any]:
-        # 每次请求都重新生成主 spec，确保 include_router 在 YaoAPI 初始化之后也能被捕获
+        # 每次请求都重新生成主 spec，确保 include_router 在 YaoDoc 初始化之后也能被捕获
         primary = self._primary_spec()
         base = merge_specs(primary, self._remote_specs) if self._remote_specs else primary
         self._warn_shadowed_business_routes()
@@ -232,7 +232,7 @@ class YaoAPI:
         return normalize_openapi(base, internal_paths=internal_route_paths(self.mount_path))
 
     def _warn_shadowed_business_routes(self) -> None:
-        """YaoAPI 初始化之后才注册、且位于挂载路径之下的业务路由会被文档静态挂载覆盖而无法访问。
+        """YaoDoc 初始化之后才注册、且位于挂载路径之下的业务路由会被文档静态挂载覆盖而无法访问。
 
         初始化时的冲突检测覆盖不到这种情况，这里在生成 spec 时检测并记录警告（不删除其 Schema）。
         """
@@ -249,7 +249,7 @@ class YaoAPI:
         key = tuple(sorted(set(shadowed)))
         if key and key != tuple(self._warned_shadowed):
             self._warned_shadowed = set(key)
-            logging.getLogger("yao_api_plus").warning(
+            logging.getLogger("yaodoc").warning(
                 "以下业务路由位于文档挂载路径 %s 之下，已被文档静态挂载覆盖、无法访问：%s；"
                 "请调整 mount_path 或业务路由（其 Schema 仍保留在文档中）",
                 self.mount_path,
@@ -352,7 +352,7 @@ class YaoAPI:
             return resp
 
         # 内部数据接口注册在挂载路径之下（精确路径，先于静态挂载注册）；
-        # include_in_schema=False：只是 yao-api-plus 的内部契约，不混进 FastAPI 原生 /docs
+        # include_in_schema=False：只是 YaoDoc 的内部契约，不混进 FastAPI 原生 /docs
         self.app.add_api_route(
             data_file_path(self.mount_path, "auth.json"), auth_endpoint, methods=["GET"], include_in_schema=False
         )
@@ -381,7 +381,7 @@ class YaoAPI:
         self.app.mount(
             self.mount_path,
             _SecureStaticFiles(directory=str(dist), html=True, allowed_connect_origins=self.allowed_connect_origins),
-            name="yao_docs",
+            name="yaodoc",
         )
 
     # ------------------------------------------------------------------ #

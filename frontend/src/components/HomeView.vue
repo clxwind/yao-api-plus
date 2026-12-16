@@ -152,7 +152,7 @@ const metadataRows = computed<MetaRow[]>(() => {
         class="hero-desc markdown-body"
         v-html="descriptionHtml"
       />
-      <p v-else class="hero-desc muted">暂无简介，可在 FastAPI 中设置 description，或传给 YaoAPI(description="...")</p>
+      <p v-else class="hero-desc muted">暂无简介，可在 FastAPI 中设置 description，或传给 YaoDoc(description="...")</p>
     </div>
 
     <!-- 服务信息 -->
@@ -252,7 +252,7 @@ const metadataRows = computed<MetaRow[]>(() => {
 }
 
 .home-hero {
-  margin-bottom: var(--yao-api-space-lg);
+  margin-bottom: var(--yaodoc-space-lg);
 }
 .hero-title-row {
   display: flex;
@@ -264,7 +264,7 @@ const metadataRows = computed<MetaRow[]>(() => {
 .hero-title {
   font-size: 24px;
   font-weight: 700;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   margin: 0;
   line-height: 1.3;
 }
@@ -274,22 +274,22 @@ const metadataRows = computed<MetaRow[]>(() => {
   gap: 8px;
 }
 .hero-desc {
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   font-size: 14px;
   line-height: 1.7;
   margin: 0;
 }
 .hero-desc.muted {
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 
 .home-card {
-  margin-bottom: var(--yao-api-space-lg);
-  border-radius: var(--yao-api-radius);
+  margin-bottom: var(--yaodoc-space-lg);
+  border-radius: var(--yaodoc-radius);
 }
 .home-card :deep(.el-card__header) {
-  padding: 14px var(--yao-api-space-lg);
-  border-bottom: 1px solid var(--yao-api-border);
+  padding: 14px var(--yaodoc-space-lg);
+  border-bottom: 1px solid var(--yaodoc-border);
 }
 .card-header {
   display: flex;
@@ -300,56 +300,56 @@ const metadataRows = computed<MetaRow[]>(() => {
 .card-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .card-sub {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 
 .server-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--yao-api-space-lg);
+  gap: var(--yaodoc-space-lg);
 }
 .server-item {
-  background: var(--yao-api-bg);
-  border-radius: var(--yao-api-radius-sm);
+  background: var(--yaodoc-bg);
+  border-radius: var(--yaodoc-radius-sm);
   padding: 14px 16px;
 }
 .server-label {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   margin-bottom: 6px;
 }
 .server-value {
   font-size: 14px;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   word-break: break-all;
 }
 .server-value code {
   font-family: 'SFMono-Regular', Consolas, monospace;
   background: #fff;
   padding: 2px 8px;
-  border-radius: var(--yao-api-radius-sm);
-  border: 1px solid var(--yao-api-border);
+  border-radius: var(--yaodoc-radius-sm);
+  border: 1px solid var(--yaodoc-border);
 }
 .server-alert {
-  margin-bottom: var(--yao-api-space-lg);
+  margin-bottom: var(--yaodoc-space-lg);
 }
 .server-note {
   margin: 12px 0 0;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .server-note code {
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 
 .meta-divider {
-  margin: var(--yao-api-space-lg) 0;
+  margin: var(--yaodoc-space-lg) 0;
 }
 .meta-list {
   display: flex;
@@ -365,10 +365,10 @@ const metadataRows = computed<MetaRow[]>(() => {
 .meta-label {
   flex: none;
   width: 100px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
 }
 .meta-value {
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   word-break: break-all;
 }
 .meta-value :deep(a) {
@@ -382,26 +382,26 @@ const metadataRows = computed<MetaRow[]>(() => {
 .stats-grid {
   display: flex;
   align-items: center;
-  gap: var(--yao-api-space-lg);
+  gap: var(--yaodoc-space-lg);
   flex-wrap: wrap;
 }
 .stat-total {
   min-width: 120px;
   text-align: center;
   padding: 14px 20px;
-  background: var(--yao-api-bg);
-  border-radius: var(--yao-api-radius);
+  background: var(--yaodoc-bg);
+  border-radius: var(--yaodoc-radius);
 }
 .stat-total-num {
   font-size: 32px;
   font-weight: 700;
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
   line-height: 1.2;
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .stat-total-label {
   font-size: 12px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   margin-top: 4px;
 }
 .stat-methods {
@@ -416,14 +416,14 @@ const metadataRows = computed<MetaRow[]>(() => {
   align-items: center;
   gap: 8px;
   background: #fff;
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   padding: 8px 14px;
 }
 .stat-chip-num {
   font-size: 16px;
   font-weight: 700;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .stat-empty {
@@ -432,22 +432,22 @@ const metadataRows = computed<MetaRow[]>(() => {
 }
 
 .group-table :deep(.el-table__header th) {
-  background: var(--yao-api-bg);
-  color: var(--yao-api-text);
+  background: var(--yaodoc-bg);
+  color: var(--yaodoc-text);
   font-weight: 600;
 }
 
 .markdown-body :deep(pre) {
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   padding: 12px;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
   overflow: auto;
 }
 .markdown-body :deep(code) {
   font-family: 'SFMono-Regular', Consolas, monospace;
-  background: var(--yao-api-bg);
+  background: var(--yaodoc-bg);
   padding: 2px 6px;
-  border-radius: var(--yao-api-radius-sm);
+  border-radius: var(--yaodoc-radius-sm);
 }
 .markdown-body :deep(a) {
   color: var(--el-color-primary);

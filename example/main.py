@@ -1,21 +1,21 @@
-"""yao-api-plus 演示应用（丰富版）。
+"""YaoDoc 演示应用（丰富版）。
 
 一个纯内存模拟的「企业管理系统」API，覆盖常见 HTTP 方法、参数类型、请求体、
 文件/二进制上传、多种状态码、可控延迟慢请求、长描述/长响应、多 Tag 接口等场景，
-用于 yao-api-plus 文档前端的长期开发、调试与人工验收。
+用于 YaoDoc 文档前端的长期开发、调试与人工验收。
 
 运行：
     uv run uvicorn example.main:app --port 8000
     # 或：
     uv run python run_example.py
 
-然后浏览器访问 http://localhost:8000/docs/yao-api-plus/ （文档登录：admin / yao123）。
+然后浏览器访问 http://localhost:8000/yaodoc/ （文档登录：admin / yao123）。
 
 说明：
 - 全部数据为进程内存中的模拟数据，重启即复位，不依赖数据库或任何外部服务。
 - 普通启动默认不聚合；Compose 聚合演示通过示例专用的
-  `YAO_API_PLUS_EXAMPLE_AGGREGATION`（JSON 数组，结构与 `YaoAPI(aggregation=...)` 一致）启用聚合。
-- 本文件仅用于演示，不属于 yao_api_plus 库运行时代码，不引入额外运行时依赖。
+  `YAODOC_EXAMPLE_AGGREGATION`（JSON 数组，结构与 `YaoDoc(aggregation=...)` 一致）启用聚合。
+- 本文件仅用于演示，不属于 yaodoc 库运行时代码，不引入额外运行时依赖。
 """
 
 from __future__ import annotations
@@ -44,14 +44,14 @@ from pydantic import BaseModel, Field
 
 from example.schema_tests import TAGS as SCHEMA_TEST_TAGS
 from example.schema_tests import router as schema_tests_router
-from yao_api_plus import YaoAPI, order
+from yaodoc import YaoDoc, order
 
 app = FastAPI(
     title="企业管理系统 API（演示）",
     version="1.0.0",
     description=(
         "# 企业管理系统 API（演示）\n\n"
-        "这是一个用于 **yao-api-plus** 前端开发、调试与人工验收的模拟业务系统，"
+        "这是一个用于 **YaoDoc** 前端开发、调试与人工验收的模拟业务系统，"
         "覆盖用户、角色、部门、商品、订单、文件、系统配置、消息、数据统计等常见模块。\n\n"
         "- 所有接口均为内存模拟数据，重启服务后复位\n"
         "- `慢请求` 分组中的接口支持通过 `delay_ms` 控制响应延迟，用于验证异步请求与接口切换行为\n"
@@ -1402,7 +1402,7 @@ def dashboard_overview() -> dict[str, Any]:
 # 「更新日志」自定义文档直接复用仓库根目录 CHANGELOG.md（单一来源，避免重复维护）。
 # - 版本号与实际发行版本及 Git Tag（vX.Y.Z）一致；
 # - 页面标题已由菜单名「更新日志」提供，因此去掉文件的一级标题，避免标题重复；
-# - 上方各节为 yao-api-plus 独立版本，文末「原项目 yao-api 历史记录」为上游 yao-api 的历史，页首注明以示区分。
+# - 上方各节为 YaoDoc 独立版本，文末「原项目 yao-api 历史记录」为上游 yao-api 的历史，页首注明以示区分。
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -1417,7 +1417,7 @@ def _load_changelog_markdown() -> str:
             break
     body = "\n".join(lines).lstrip("\n")
     lead = (
-        "> 本页内容同步自仓库根目录 `CHANGELOG.md`：上方各节为 yao-api-plus 独立版本（与 Git Tag `vX.Y.Z` 对应），"
+        "> 本页内容同步自仓库根目录 `CHANGELOG.md`：上方各节为 YaoDoc 独立版本（与 Git Tag `vX.Y.Z` 对应），"
         "文末为上游原项目 yao-api 的历史记录（版权归原作者）。\n\n"
     )
     return lead + body
@@ -1425,13 +1425,13 @@ def _load_changelog_markdown() -> str:
 
 def _aggregation_from_env() -> list[dict[str, str]] | None:
     """读取仅供示例/Compose 使用的额外聚合配置（JSON 数组，结构与 aggregation 参数一致）。"""
-    raw = os.environ.get("YAO_API_PLUS_EXAMPLE_AGGREGATION")
+    raw = os.environ.get("YAODOC_EXAMPLE_AGGREGATION")
     if not raw:
         return None
     try:
         value = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise ValueError("YAO_API_PLUS_EXAMPLE_AGGREGATION 必须是合法的 JSON 数组") from exc
+        raise ValueError("YAODOC_EXAMPLE_AGGREGATION 必须是合法的 JSON 数组") from exc
     if not isinstance(value, list) or any(
         not isinstance(item, dict)
         or not isinstance(item.get("name"), str)
@@ -1439,23 +1439,23 @@ def _aggregation_from_env() -> list[dict[str, str]] | None:
         for item in value
     ):
         raise ValueError(
-            "YAO_API_PLUS_EXAMPLE_AGGREGATION 必须是形如 "
+            "YAODOC_EXAMPLE_AGGREGATION 必须是形如 "
             '[{"name": "用户服务", "url": "http://user-svc:8001/openapi.json"}] 的 JSON 数组'
         )
     return value
 
 
-# 默认使用已安装包的内置前端产物（src/yao_api_plus/ui/dist），无需单独配置 frontend_dist。
+# 默认使用已安装包的内置前端产物（src/yaodoc/ui/dist），无需单独配置 frontend_dist。
 # 普通启动与 Compose 都走这里：仅 Compose 通过示例专用环境变量额外启用聚合。
-YaoAPI(
+YaoDoc(
     app,
-    # 默认挂载路径 /docs/yao-api-plus：页面、静态资源与内部数据接口统一位于该路径下
+    # 默认挂载路径 /yaodoc：页面、静态资源与内部数据接口统一位于该路径下
     #（内置前端以相对 base 构建，如需自定义挂载路径，传入 mount_path 如 /api-reference 即可）
-    mount_path="/docs/yao-api-plus",
+    mount_path="/yaodoc",
     title="企业管理系统 API（演示）",
     openapi_url="/openapi.json",
     description=(
-        "用于演示 yao-api-plus 文档能力的模拟企业管理系统 API：\n\n"
+        "用于演示 YaoDoc 文档能力的模拟企业管理系统 API：\n\n"
         "- 业务分组：用户、角色、部门、商品、订单、文件、配置、消息、统计、慢请求、压力测试\n"
         "- Schema 测试分组（`测试 · xxx`）：基础类型、参数来源、字段说明、必填与可空、默认值、DTO 与嵌套、"
         "数组与字典、枚举与约束、组合与引用、请求媒体类型、响应与状态码、示例声明\n\n"

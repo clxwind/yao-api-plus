@@ -3,16 +3,16 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "yao-api-plus"
-version = "0.3.0"
-description = "面向 FastAPI、Flask 和 Django 的 OpenAPI 文档、在线调试与多服务聚合工具"
+name = "yaodoc"
+version = "0.4.0"
+description = "YaoDoc：面向 FastAPI、Flask 和 Django 的 OpenAPI 文档、在线调试与多服务聚合工具"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND BlueOak-1.0.0 AND Zlib"
 license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 authors = [{ name = "yao-api authors" }]
 maintainers = [{ name = "clxwind" }]
-keywords = ["openapi", "swagger", "api-docs", "knife4j", "fastapi", "documentation", "yao-api-plus"]
+keywords = ["openapi", "swagger", "api-docs", "knife4j", "fastapi", "documentation", "yaodoc"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -68,20 +68,20 @@ dev = [
 ]
 
 [project.scripts]
-yao-api-plus-serve = "yao_api_plus.cli:main"
+yaodoc = "yaodoc.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/clxwind/yao-api-plus"
-Repository = "https://github.com/clxwind/yao-api-plus"
-Issues = "https://github.com/clxwind/yao-api-plus/issues"
-Changelog = "https://github.com/clxwind/yao-api-plus/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/clxwind/yaodoc"
+Repository = "https://github.com/clxwind/yaodoc"
+Issues = "https://github.com/clxwind/yaodoc/issues"
+Changelog = "https://github.com/clxwind/yaodoc/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["yao_api_plus*"]
+include = ["yaodoc*"]
 
 [tool.setuptools.package-data]
-"yao_api_plus.ui" = ["dist/**/*", "dist/*"]
+"yaodoc.ui" = ["dist/**/*", "dist/*"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["*.idea", "*.iml", ".idea/*"]

@@ -16,7 +16,7 @@ FILES = [
     "pyproject.toml",
     "uv.lock",
     "scripts/bump_version.py",
-    "src/yao_api_plus/__init__.py",
+    "src/yaodoc/__init__.py",
     "frontend/package.json",
     "frontend/package-lock.json",
 ]
@@ -53,7 +53,7 @@ def test_version_script_updates_all_project_declarations(tmp_path):
 
     pyproject = (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
     assert re.search(r'(?m)^version\s*=\s*"0\.3\.0"$', pyproject)
-    init = (tmp_path / "src" / "yao_api_plus" / "__init__.py").read_text(encoding="utf-8")
+    init = (tmp_path / "src" / "yaodoc" / "__init__.py").read_text(encoding="utf-8")
     assert '__version__ = "0.3.0"' in init
     package = json.loads((tmp_path / "frontend" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((tmp_path / "frontend" / "package-lock.json").read_text(encoding="utf-8"))
@@ -62,7 +62,7 @@ def test_version_script_updates_all_project_declarations(tmp_path):
     assert lock["packages"][""]["version"] == "0.3.0"
     assert lock["packages"]["node_modules/vue"]["version"] == before_lock["packages"]["node_modules/vue"]["version"]
     uv_lock = (tmp_path / "uv.lock").read_text(encoding="utf-8")
-    assert re.search(r'\[\[package\]\]\nname = "yao-api-plus"\nversion = "0\.3\.0"', uv_lock)
+    assert re.search(r'\[\[package\]\]\nname = "yaodoc"\nversion = "0\.3\.0"', uv_lock)
 
 
 def test_version_script_rejects_invalid_target_without_changing_files(tmp_path):

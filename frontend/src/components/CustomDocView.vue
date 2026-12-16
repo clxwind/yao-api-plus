@@ -33,37 +33,37 @@ const html = computed(() => md.render(props.doc.markdown ?? ''))
 .cd-title {
   font-size: 22px;
   font-weight: 600;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   margin: 0;
 }
 .cd-body {
   font-size: 14px;
   line-height: 1.75;
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
 }
 .cd-body :deep(h1),
 .cd-body :deep(h2),
 .cd-body :deep(h3) {
-  color: var(--yao-api-text);
+  color: var(--yaodoc-text);
   margin-top: 24px;
   margin-bottom: 10px;
   line-height: 1.4;
 }
 .cd-body :deep(h2) {
-  border-bottom: 1px solid var(--yao-api-border);
+  border-bottom: 1px solid var(--yaodoc-border);
   padding-bottom: 6px;
 }
 .cd-body :deep(code) {
-  background: var(--yao-api-bg);
-  border: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-bg);
+  border: 1px solid var(--yaodoc-border);
   border-radius: 4px;
   padding: 1px 5px;
   font-size: 12.5px;
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 .cd-body :deep(pre) {
-  background: var(--yao-api-bg);
-  border: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-bg);
+  border: 1px solid var(--yaodoc-border);
   border-radius: 8px;
   padding: 14px 16px;
   overflow-x: auto;
@@ -81,21 +81,21 @@ const html = computed(() => md.render(props.doc.markdown ?? ''))
 }
 .cd-body :deep(th),
 .cd-body :deep(td) {
-  border: 1px solid var(--yao-api-border);
+  border: 1px solid var(--yaodoc-border);
   padding: 8px 12px;
   text-align: left;
 }
 .cd-body :deep(th) {
-  background: var(--yao-api-panel);
+  background: var(--yaodoc-panel);
 }
 .cd-body :deep(blockquote) {
-  color: var(--yao-api-muted);
-  border-left: 4px solid var(--yao-api-border);
+  color: var(--yaodoc-muted);
+  border-left: 4px solid var(--yaodoc-border);
   margin: 12px 0;
   padding: 4px 12px;
 }
 .cd-body :deep(a) {
-  color: var(--yao-api-primary);
+  color: var(--yaodoc-primary);
 }
 .cd-body :deep(img) {
   max-width: 100%;

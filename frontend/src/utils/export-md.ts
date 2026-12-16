@@ -160,7 +160,7 @@ export function buildFullMarkdown(
     out.push(desc)
     out.push('')
   }
-  out.push(`> 由 yao-api-plus 导出 · ${date}`)
+  out.push(`> 由 YaoDoc 导出 · ${date}`)
   out.push('')
   out.push('---')
   out.push('')

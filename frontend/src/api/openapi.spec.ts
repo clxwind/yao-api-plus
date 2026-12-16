@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe('resolveDocsBase · 按文档页面 URL 解析数据接口基址', () => {
   it('默认挂载路径', () => {
-    expect(resolveDocsBase('http://h:8000/docs/yao-api-plus/')).toBe('http://h:8000/docs/yao-api-plus/')
+    expect(resolveDocsBase('http://h:8000/yaodoc/')).toBe('http://h:8000/yaodoc/')
   })
 
   it('自定义挂载路径与多层路径', () => {
@@ -26,14 +26,14 @@ describe('resolveDocsBase · 按文档页面 URL 解析数据接口基址', () =
   })
 
   it('查询参数与片段不参与解析', () => {
-    expect(resolveDocsBase('http://h:8000/docs/yao-api-plus/?token=1#debug')).toBe(
-      'http://h:8000/docs/yao-api-plus/'
+    expect(resolveDocsBase('http://h:8000/yaodoc/?token=1#debug')).toBe(
+      'http://h:8000/yaodoc/'
     )
   })
 
   it('保留反向代理前缀形式的路径', () => {
-    expect(resolveDocsBase('https://example.com/svc/docs/yao-api-plus/')).toBe(
-      'https://example.com/svc/docs/yao-api-plus/'
+    expect(resolveDocsBase('https://example.com/svc/yaodoc/')).toBe(
+      'https://example.com/svc/yaodoc/'
     )
   })
 })

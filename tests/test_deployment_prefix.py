@@ -14,11 +14,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from yao_api_plus import YaoAPI, YaoDjango, YaoFlask
-from yao_api_plus.aggregate import SOURCE_KEY, merge_specs
-from yao_api_plus.config import normalize_root_path
+from yaodoc import YaoDjango, YaoDoc, YaoFlask
+from yaodoc.aggregate import SOURCE_KEY, merge_specs
+from yaodoc.config import normalize_root_path
 
-MOUNT = "/docs/yao-api-plus"
+MOUNT = "/yaodoc"
 
 
 def _basic(password: str, user: str = "admin") -> str:
@@ -40,7 +40,7 @@ def _app():
 # ---------------------------------------------------------------------- #
 def test_fastapi_config_reports_root_path_per_request():
     app = _app()
-    YaoAPI(app, openapi_url="/openapi.json")
+    YaoDoc(app, openapi_url="/openapi.json")
     # 根部署
     cfg = TestClient(app).get(f"{MOUNT}/config.json").json()
     assert cfg["root_path"] == "" and cfg["openapi_url"] == "/openapi.json"
@@ -56,7 +56,7 @@ def test_fastapi_config_reports_root_path_per_request():
 
 def test_fastapi_redirect_is_relative_and_keeps_prefix_and_query():
     app = _app()
-    YaoAPI(app)
+    YaoDoc(app)
     r = TestClient(app, root_path="/backend").get(f"/backend{MOUNT}?a=1&b=2", follow_redirects=False)
     assert r.status_code == 307
     location = r.headers["location"]
@@ -84,8 +84,8 @@ def test_fastapi_redirect_route_is_not_reported_as_shadowed(caplog):
     import logging
 
     app = _app()
-    YaoAPI(app)
-    with caplog.at_level(logging.WARNING, logger="yao_api_plus"):
+    YaoDoc(app)
+    with caplog.at_level(logging.WARNING, logger="yaodoc"):
         assert TestClient(app).get(f"{MOUNT}/openapi.json").status_code == 200
     assert not [r for r in caplog.records if "已被文档静态挂载覆盖" in r.getMessage()]
 

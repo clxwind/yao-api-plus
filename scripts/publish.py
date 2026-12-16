@@ -144,7 +144,7 @@ def _rebuild_ui() -> None:
     npm = shutil.which("npm") or "npm"
     subprocess.run([npm, "ci"], check=True, cwd=frontend)
     subprocess.run([npm, "run", "build:docs"], check=True, cwd=frontend)
-    print("[publish] 同步前端产物到 src/yao_api_plus/ui/dist ...")
+    print("[publish] 同步前端产物到 src/yaodoc/ui/dist ...")
     subprocess.run([sys.executable, "scripts/sync_ui_dist.py"], check=True, cwd=ROOT)
 
 
@@ -157,7 +157,7 @@ def _build_distribution(directory: Path) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="构建并校验 yao-api-plus 发行包（不上传 PyPI）")
+    parser = argparse.ArgumentParser(description="构建并校验 YaoDoc 发行包（不上传 PyPI）")
     parser.add_argument("--rebuild-ui", action="store_true", help="构建前先重建并同步前端")
     return parser
 

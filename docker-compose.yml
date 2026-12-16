@@ -1,12 +1,15 @@
-# yao-api-plus 演示编排： docs 服务用原生 Uvicorn 启动完整配置的官方示例 app，并额外聚合 user-svc。
+# YaoDoc 演示编排： docs 服务用原生 Uvicorn 启动完整配置的官方示例 app，并额外聚合 user-svc。
 # 生产部署时把 docs 的启动命令换成你的业务 app，并用 nginx 在前面前置 HTTPS。
 #
 # 用法：
 #   docker compose up --build
-#   访问 http://localhost:8000/docs/yao-api-plus/
+#   访问 http://localhost:8000/yaodoc/
+name: yaodoc
+
 services:
   # 被聚合的第二个服务（仅暴露内网端口）
   user-svc:
+    image: yaodoc-user-svc
     build: .
     command: uvicorn example.cli_demo:app --host 0.0.0.0 --port 8001
     expose:
@@ -25,9 +28,10 @@ services:
 
   # 文档服务：与普通示例一样由示例应用自行初始化文档，仅通过示例专用环境变量额外启用聚合
   docs:
+    image: yaodoc
     build: .
     environment:
-      YAO_API_PLUS_EXAMPLE_AGGREGATION: '[{"name":"用户服务","url":"http://user-svc:8001/openapi.json"}]'
+      YAODOC_EXAMPLE_AGGREGATION: '[{"name":"用户服务","url":"http://user-svc:8001/openapi.json"}]'
     command: uvicorn example.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"

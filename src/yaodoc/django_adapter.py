@@ -2,13 +2,13 @@
 
 Django 同样没有 ``app.openapi()``，由调用方通过 ``spec`` 或 ``openapi_url``
 提供主 spec。本适配器提供视图与 URLConf，把 SPA 挂载到 ``mount_path``（默认
-``/docs/yao-api-plus``），内部数据接口 ``{mount_path}/{auth,openapi,config}.json``
+``/yaodoc``），内部数据接口 ``{mount_path}/{auth,openapi,config}.json``
 与页面、静态资源位于同一挂载路径下，并支持 Basic 文档密码。生产环境建议静态文件交由
 WhiteNoise / nginx 托管，这里仅做开发/演示可用的简单文件服务。
 
 用法（urls.py）：
 
-    from yao_api_plus import YaoDjango
+    from yaodoc import YaoDjango
     yao = YaoDjango(spec=my_openapi_dict, auth_username="admin", doc_password="yao123")
     urlpatterns = [path("", include(yao.urlpatterns))]
     # 自定义挂载路径：YaoDjango(mount_path="/api-reference", spec=...)
@@ -246,18 +246,18 @@ class YaoDjango:
 
         mp = self.mount_path.lstrip("/")
         return [
-            path(data_file_path(self.mount_path, "auth.json").lstrip("/"), self.auth_view, name="yao_docs_auth"),
+            path(data_file_path(self.mount_path, "auth.json").lstrip("/"), self.auth_view, name="yaodoc_auth"),
             path(
                 data_file_path(self.mount_path, "openapi.json").lstrip("/"),
                 self.openapi_view,
-                name="yao_docs_openapi",
+                name="yaodoc_openapi",
             ),
             path(
                 data_file_path(self.mount_path, "config.json").lstrip("/"),
                 self.config_view,
-                name="yao_docs_config",
+                name="yaodoc_config",
             ),
-            path(mp, self.redirect_to_slash, name="yao_docs_redirect"),
-            path(f"{mp}/", self.ui_view, name="yao_ui_root"),
-            path(f"{mp}/<path:filename>", self.ui_view, name="yao_ui"),
+            path(mp, self.redirect_to_slash, name="yaodoc_redirect"),
+            path(f"{mp}/", self.ui_view, name="yaodoc_ui_root"),
+            path(f"{mp}/<path:filename>", self.ui_view, name="yaodoc_ui"),
         ]

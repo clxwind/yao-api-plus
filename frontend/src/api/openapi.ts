@@ -3,9 +3,9 @@ import type { OpenAPISpec, DocConfig } from '@/types/openapi'
 import { resolveDocsBase } from './docsBase'
 import { instanceId, readSession, writeSession } from '@/store/instanceStorage'
 
-// 数据访问层：只负责从 yao-api-plus 服务层取数据，不关心视图。
+// 数据访问层：只负责从 YaoDoc 服务层取数据，不关心视图。
 // 内部数据接口（openapi.json / config.json / auth.json）与文档页面位于同一挂载路径下
-// （默认 /docs/yao-api-plus，也可自定义），因此按**当前文档页面的 URL** 解析接口地址
+// （默认 /yaodoc，也可自定义），因此按**当前文档页面的 URL** 解析接口地址
 // （见 docsBase.ts），不再硬编码任何路径：同一份构建产物可挂载到任意 mount_path。
 //
 // 注意区分两类请求：

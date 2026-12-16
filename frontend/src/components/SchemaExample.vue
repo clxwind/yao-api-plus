@@ -114,8 +114,8 @@ async function copy(): Promise<void> {
 
 <style scoped>
 .sx {
-  border: 1px solid var(--yao-api-border);
-  border-radius: var(--yao-api-radius);
+  border: 1px solid var(--yaodoc-border);
+  border-radius: var(--yaodoc-radius);
   overflow: hidden;
   margin-top: 12px;
 }
@@ -124,13 +124,13 @@ async function copy(): Promise<void> {
   align-items: center;
   gap: 8px;
   padding: 6px 10px 6px 12px;
-  background: var(--yao-api-bg);
-  border-bottom: 1px solid var(--yao-api-border);
+  background: var(--yaodoc-bg);
+  border-bottom: 1px solid var(--yaodoc-border);
 }
 .sx-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--yao-api-subtext);
+  color: var(--yaodoc-subtext);
   font-family: 'SFMono-Regular', Consolas, monospace;
 }
 /* 来源标记为中性展示：正常示例不使用警告色 */
@@ -139,9 +139,9 @@ async function copy(): Promise<void> {
   padding: 0 8px;
   line-height: 18px;
   border-radius: 10px;
-  border: 1px solid var(--yao-api-border);
-  color: var(--yao-api-muted);
-  background: var(--yao-api-panel);
+  border: 1px solid var(--yaodoc-border);
+  color: var(--yaodoc-muted);
+  background: var(--yaodoc-panel);
 }
 .sx-copy {
   margin-left: auto;
@@ -154,32 +154,32 @@ async function copy(): Promise<void> {
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--yao-api-text);
-  background: var(--yao-api-panel);
+  color: var(--yaodoc-text);
+  background: var(--yaodoc-panel);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .tok-key {
-  color: var(--yao-api-tok-key);
+  color: var(--yaodoc-tok-key);
 }
 .tok-str {
-  color: var(--yao-api-tok-str);
+  color: var(--yaodoc-tok-str);
 }
 .tok-num {
-  color: var(--yao-api-tok-num);
+  color: var(--yaodoc-tok-num);
 }
 .tok-bool {
-  color: var(--yao-api-tok-bool);
+  color: var(--yaodoc-tok-bool);
 }
 .tok-null {
-  color: var(--yao-api-tok-null);
+  color: var(--yaodoc-tok-null);
 }
 .tok-punct {
-  color: var(--yao-api-tok-punct);
+  color: var(--yaodoc-tok-punct);
 }
 .sx-empty {
   padding: 10px 14px;
-  color: var(--yao-api-muted);
+  color: var(--yaodoc-muted);
   font-size: 12.5px;
 }
 .sx-empty.warn {

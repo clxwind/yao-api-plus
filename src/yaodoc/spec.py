@@ -28,7 +28,7 @@ def normalize_openapi(spec: Dict[str, Any], internal_paths: Optional[Iterable[st
     """返回剔除内部路由后的 OpenAPI 副本（深拷贝，不修改入参）。
 
     ``internal_paths`` 为工具自身注册的内部数据接口**完整路径**列表（如
-    ``["/docs/yao-api-plus/openapi.json", ...]``），仅精确匹配这些键；其余 ``paths``
+    ``["/yaodoc/openapi.json", ...]``），仅精确匹配这些键；其余 ``paths``
     （含 Schema 的 ``type`` 数组、``nullable``、组合关键字、约束与 ``$ref``）均原样保留。
     不传时不做任何剔除。
     """

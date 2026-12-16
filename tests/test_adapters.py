@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-DIST = None  # None → 自动使用包内置 ui/dist（src/yao_api_plus/ui/dist，即便未自定义 build 也始终存在）
+DIST = None  # None → 自动使用包内置 ui/dist（src/yaodoc/ui/dist，即便未自定义 build 也始终存在）
 SPEC = {
     "openapi": "3.1.0",
     "info": {"title": "适配测试"},
@@ -29,7 +29,7 @@ def test_flask_adapter():
     try:
         from flask import Flask
 
-        from yao_api_plus import YaoFlask
+        from yaodoc import YaoFlask
     except ImportError:
         print("SKIP test_flask_adapter (flask not installed)")
         return
@@ -38,22 +38,22 @@ def test_flask_adapter():
     YaoFlask(app, frontend_dist=DIST, spec=SPEC, auth_username="admin", doc_password="yao123")
     c = app.test_client()
 
-    assert c.get("/docs/yao-api-plus/auth.json").get_json()["required"] is True
+    assert c.get("/yaodoc/auth.json").get_json()["required"] is True
     # 无凭证 → 401
-    assert c.get("/docs/yao-api-plus/openapi.json").status_code == 401
+    assert c.get("/yaodoc/openapi.json").status_code == 401
     # 正确凭证 → 200
-    r = c.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = c.get("/yaodoc/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200
     assert r.get_json()["paths"] == {"/x": {"get": {}}}
     # SPA 挂载（页面、静态资源与数据接口统一位于挂载路径下）
-    assert c.get("/docs/yao-api-plus/").status_code == 200
+    assert c.get("/yaodoc/").status_code == 200
     # 数据接口不缓存
-    r = c.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = c.get("/yaodoc/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.headers.get("Cache-Control") == "no-store"
 
 
 def _flask_instance(app, mount_path, *, title, username, password, group_order, global_headers, allowed_origins):
-    from yao_api_plus import YaoFlask
+    from yaodoc import YaoFlask
 
     YaoFlask(
         app,
@@ -72,7 +72,7 @@ def _flask_instance(app, mount_path, *, title, username, password, group_order, 
 def test_flask_multiple_instances_are_isolated(order):
     from flask import Flask, url_for
 
-    from yao_api_plus.flask_adapter import _blueprint_name
+    from yaodoc.flask_adapter import _blueprint_name
 
     app = Flask(f"multi-{order[0]}")
     instances = {
@@ -138,15 +138,15 @@ def test_flask_multiple_instances_are_isolated(order):
             assert url_for(f"{blueprint_name}.auth_view") == f"{mount}/auth.json"
             assert url_for(f"{blueprint_name}.openapi_view") == f"{mount}/openapi.json"
 
-    names = [name for name in app.blueprints if name.startswith("yao_api_plus_docs_")]
+    names = [name for name in app.blueprints if name.startswith("yaodoc_docs_")]
     assert len(names) == 2 and "yao_docs" not in app.blueprints
 
 
 def test_flask_blueprint_name_is_stable_and_avoids_path_variant_collisions():
     from flask import Flask
 
-    from yao_api_plus import YaoFlask
-    from yao_api_plus.flask_adapter import _blueprint_name
+    from yaodoc import YaoFlask
+    from yaodoc.flask_adapter import _blueprint_name
 
     def instance(mount):
         app = Flask(mount)
@@ -156,7 +156,7 @@ def test_flask_blueprint_name_is_stable_and_avoids_path_variant_collisions():
     first = _blueprint_name("/a-b")
     assert first == _blueprint_name("/a-b")
     assert first != _blueprint_name("/a_b")
-    suffix = first.removeprefix("yao_api_plus_docs_")
+    suffix = first.removeprefix("yaodoc_docs_")
     assert len(suffix) == 64 and all(ch in "0123456789abcdef" for ch in suffix)
     a = instance("/a-b")
     b = instance("/a_b")
@@ -168,7 +168,7 @@ def test_flask_blueprint_name_is_stable_and_avoids_path_variant_collisions():
 def test_flask_duplicate_mount_still_detected():
     from flask import Flask
 
-    from yao_api_plus import YaoFlask
+    from yaodoc import YaoFlask
 
     app = Flask("duplicate")
     YaoFlask(app, mount_path="/dup", spec=SPEC)
@@ -184,7 +184,7 @@ def test_flask_coexists_with_legacy_yao_docs_blueprint(ours_first):
     """模拟原版 yao-api 的固定 Blueprint('yao_docs') 与默认 /docs/yao-api 页面。"""
     from flask import Blueprint, Flask
 
-    from yao_api_plus import YaoFlask
+    from yaodoc import YaoFlask
 
     app = Flask("legacy-mixed")
 
@@ -214,8 +214,8 @@ def test_flask_coexists_with_legacy_yao_docs_blueprint(ours_first):
     client = app.test_client()
     assert client.get("/docs/yao-api/").get_data(as_text=True) == "legacy docs"
     assert client.get("/yao-api/auth.json").get_json()["required"] is False
-    assert client.get("/docs/yao-api-plus/").status_code == 200
-    assert client.get("/docs/yao-api-plus/auth.json").get_json()["required"] is False
+    assert client.get("/yaodoc/").status_code == 200
+    assert client.get("/yaodoc/auth.json").get_json()["required"] is False
 
 
 def test_django_adapter_views():
@@ -223,7 +223,7 @@ def test_django_adapter_views():
         from django.conf import settings
         from django.http import HttpRequest
 
-        from yao_api_plus import YaoDjango
+        from yaodoc import YaoDjango
     except ImportError:
         print("SKIP test_django_adapter_views (django not installed)")
         return

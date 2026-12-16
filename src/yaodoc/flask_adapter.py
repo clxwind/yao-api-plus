@@ -11,7 +11,7 @@ Flask 没有 ``app.openapi()``，因此由调用方通过 ``spec``（OpenAPI 字
 用法：
 
     from flask import Flask
-    from yao_api_plus import YaoFlask
+    from yaodoc import YaoFlask
 
     app = Flask(__name__)
     YaoFlask(app, spec=my_openapi_dict, auth_username="admin", doc_password="yao123")
@@ -44,14 +44,14 @@ from .spec import normalize_openapi
 
 
 def _blueprint_name(mount_path: str) -> str:
-    """为文档实例生成稳定且带 yao-api-plus 命名空间的 Blueprint 名称。
+    """为文档实例生成稳定且带 YaoDoc 命名空间的 Blueprint 名称。
 
     名称由规范化后的完整 mount_path 散列得到，避免把路径字符直接替换成下划线时
     发生碰撞（例如 ``/a-b`` 与 ``/a_b``）；同时不使用固定名称，使同一 Flask
     应用可以挂载多个文档实例，也能与原版 yao-api 的 ``yao_docs`` 共存。
     """
     digest = hashlib.sha256(mount_path.encode("utf-8")).hexdigest()
-    return f"yao_api_plus_docs_{digest}"
+    return f"yaodoc_docs_{digest}"
 
 
 class YaoFlask:

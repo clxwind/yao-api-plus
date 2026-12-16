@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-The yao-api-plus project code is licensed under the MIT License; see [LICENSE](LICENSE).
+The YaoDoc project code is licensed under the MIT License; see [LICENSE](LICENSE).
 The original yao-api copyright and license notice is preserved there.
 The wheel/sdist `License-Expression` covers the licenses of code actually bundled:
 MIT (project code and bundled MIT components), BSD-2-Clause, BSD-3-Clause, ISC,
