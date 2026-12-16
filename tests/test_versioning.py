@@ -4,6 +4,7 @@
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,10 +30,16 @@ def _copy_fragment(tmp_path: Path) -> None:
 
 
 def _run(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
     return subprocess.run(
         [sys.executable, str(tmp_path / "scripts" / "bump_version.py"), *args],
         cwd=tmp_path,
         capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
     )
 
 
@@ -64,5 +71,36 @@ def test_version_script_rejects_invalid_target_without_changing_files(tmp_path):
 
     result = _run(tmp_path, "--set", "0.3")
     assert result.returncode != 0
+    for relative, content in snapshots.items():
+        assert (tmp_path / relative).read_bytes() == content, relative
+
+
+def test_version_script_check_detects_top_level_lock_mismatch(tmp_path):
+    _copy_fragment(tmp_path)
+    lock_path = tmp_path / "frontend" / "package-lock.json"
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    lock["version"] = "9.9.9"
+    lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+
+    result = _run(tmp_path, "--check")
+
+    assert result.returncode != 0
+    assert "package-lock.json 顶层版本" in result.stderr
+    assert "9.9.9" in result.stderr
+
+
+def test_version_script_does_not_manage_git(tmp_path):
+    _copy_fragment(tmp_path)
+    snapshots = {
+        relative: (tmp_path / relative).read_bytes()
+        for relative in FILES
+        if relative != "scripts/bump_version.py"
+    }
+
+    for flag in ("--commit", "--tag"):
+        result = _run(tmp_path, "patch", flag)
+        assert result.returncode != 0
+        assert "unrecognized arguments" in result.stderr
+
     for relative, content in snapshots.items():
         assert (tmp_path / relative).read_bytes() == content, relative

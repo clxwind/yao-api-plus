@@ -1,10 +1,21 @@
 # Third-Party Licenses
 
-yao-api-plus itself is licensed under the MIT License; see [LICENSE](LICENSE).
+The yao-api-plus project code is licensed under the MIT License; see [LICENSE](LICENSE).
 The original yao-api copyright and license notice is preserved there.
+The wheel/sdist `License-Expression` covers the licenses of code actually bundled:
+MIT (project code and bundled MIT components), BSD-2-Clause, BSD-3-Clause, ISC,
+BlueOak-1.0.0, and Zlib.
 
 The production dependency tree for the documentation frontend contains the following
-third-party packages. Package versions and license texts are reproduced below.
+third-party packages. This list follows npm's resolved production tree and is
+conservative: it may include packages whose code is not present in the final minified
+bundle because of tree-shaking, unused runtime paths, or peer/build resolution, and it
+also includes transitive dependencies embedded inside prebuilt packages such as `docx`.
+Development-only tooling that is not part of that resolved production tree is not listed.
+Packages present only through peer, CLI, or build resolution (for example, Apache-2.0
+TypeScript and Python-2.0 argparse) appear in this conservative list but are not part
+of the shipped frontend bundle.
+Package versions and license texts are reproduced below.
 Where a package tarball does not include a standalone license file, the section states
 whether the text came from the package README, an upstream repository license, or the
 package metadata.
@@ -2066,6 +2077,8 @@ SOFTWARE.
 
 License: (MIT OR GPL-3.0-or-later)
 
+_This distribution uses JSZip under the MIT option; the GPL-3.0-or-later option is not selected._
+
 ### LICENSE.markdown
 
 ```text
@@ -2885,12 +2898,10 @@ terms above.
 
 License: MIT
 
-_The installed package provides no README, repository URL, or standalone license file. Its package.json declares the MIT license and identifies Jack Works as author; no separate copyright notice was supplied by the package. The standard MIT text is reproduced with that author attribution._
+_The installed package provides no README, repository URL, or standalone license file. Its package.json declares the MIT license and identifies Jack Works as author; no copyright notice was supplied by the package. The MIT permission terms are reproduced below without asserting a copyright holder._
 
 ```text
 MIT License
-
-Copyright (c) Jack Works
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -3301,6 +3312,72 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+### lib/zlib/README
+
+_The top-level `LICENSE` covers the MIT-licensed portions of pako. The `lib/zlib` directory is a JavaScript port of zlib and is distributed under the zlib license, reproduced from that directory's README._
+
+```text
+Content of this folder follows zlib C sources as close as possible.
+That's intended to simplify maintainability and guarantee equal API
+and result.
+
+Key differences:
+
+- Everything is in JavaScript.
+- No platform-dependent blocks.
+- Some things like crc32 rewritten to keep size small and make JIT
+  work better.
+- Some code is different due missed features in JS (macros, pointers,
+  structures, header files)
+- Specific API methods are not implemented (see notes in root readme)
+
+This port is based on zlib 1.2.8.
+
+This port is under zlib license (see below) with contribution and addition of javascript
+port under expat license (see LICENSE at root of project)
+
+Copyright:
+(C) 1995-2013 Jean-loup Gailly and Mark Adler
+(C) 2014-2017 Vitaly Puzrin and Andrey Tupitsin
+
+
+From zlib's README
+=============================================================================
+
+Acknowledgments:
+
+  The deflate format used by zlib was defined by Phil Katz.  The deflate and
+  zlib specifications were written by L.  Peter Deutsch.  Thanks to all the
+  people who reported problems and suggested various improvements in zlib; they
+  are too numerous to cite here.
+
+Copyright notice:
+
+ (C) 1995-2013 Jean-loup Gailly and Mark Adler
+
+Copyright (c) <''year''> <''copyright holders''>
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+  Jean-loup Gailly        Mark Adler
+  jloup@gzip.org          madler@alumni.caltech.edu
 ```
 
 ## picocolors 1.1.1

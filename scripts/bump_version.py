@@ -1,11 +1,12 @@
 """维护 yao-api-plus 的版本号声明。
 
-同步更新以下属于项目自身的版本字段：
+同步更新五个文件中的六个项目版本字段：
 
 - pyproject.toml
 - src/yao_api_plus/__init__.py
 - frontend/package.json
-- frontend/package-lock.json（顶层与 packages[""] 中的项目版本）
+- frontend/package-lock.json 顶层 version
+- frontend/package-lock.json packages[""].version
 - uv.lock（yao-api-plus 包自身的版本）
 
 用法：
@@ -15,18 +16,15 @@
     uv run python scripts/bump_version.py --set 0.2.3    # 直接指定
     uv run python scripts/bump_version.py --check        # 只校验版本声明一致性
     uv run python scripts/bump_version.py --check --expect v0.3.0
-    uv run python scripts/bump_version.py patch --tag    # bump 后打 git tag v0.2.2
-    uv run python scripts/bump_version.py patch --commit # bump 后 git commit
 
-注意：--tag / --commit 需本地有 git。仅打印新版本（不写文件）可用 --dry-run。
-本脚本不修改 README、CHANGELOG 等历史文档，也不修改第三方依赖版本。
+仅打印新版本（不写文件）可用 --dry-run。
+本脚本不负责 Git 提交或创建 Tag，也不修改 README、CHANGELOG 等历史文档或第三方依赖版本。
 """
 from __future__ import annotations
 
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -56,11 +54,11 @@ def _read_init_version() -> str:
     return match.group(1)
 
 
-def _read_frontend_versions() -> tuple[str, str]:
+def _read_frontend_versions() -> tuple[str, str, str]:
     package = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))
     lock = json.loads(PACKAGE_LOCK.read_text(encoding="utf-8"))
     try:
-        return package["version"], lock["packages"][""]["version"]
+        return package["version"], lock["version"], lock["packages"][""]["version"]
     except (KeyError, TypeError):
         sys.exit("[bump] 未能从 frontend/package.json 或 package-lock.json 读取项目版本")
 
@@ -80,12 +78,13 @@ def _read_uv_lock_version(package_name: str) -> str:
 
 def read_versions() -> dict[str, str]:
     name, pyproject_version = _read_pyproject_name_and_version()
-    package_version, lock_version = _read_frontend_versions()
+    package_version, lock_top_version, lock_root_version = _read_frontend_versions()
     return {
         "pyproject.toml": pyproject_version,
         "src/yao_api_plus/__init__.py": _read_init_version(),
         "frontend/package.json": package_version,
-        "frontend/package-lock.json": lock_version,
+        "frontend/package-lock.json 顶层版本": lock_top_version,
+        'frontend/package-lock.json packages[""] 版本': lock_root_version,
         "uv.lock": _read_uv_lock_version(name),
     }
 
@@ -198,16 +197,14 @@ def main() -> int:
     action.add_argument("--set", dest="explicit", help="直接指定版本号 X.Y.Z")
     action.add_argument("--check", action="store_true", help="只校验所有版本声明一致性")
     ap.add_argument("--expect", help="与 --check 搭配，校验项目版本等于指定值（可为 vX.Y.Z）")
-    ap.add_argument("--tag", action="store_true", help="bump 后打 git tag vX.Y.Z")
-    ap.add_argument("--commit", action="store_true", help="bump 后 git commit")
     ap.add_argument("--dry-run", action="store_true", help="只打印新版本，不写文件")
     args = ap.parse_args()
 
     if args.expect and not args.check:
         ap.error("--expect 需与 --check 一起使用")
     if args.check:
-        if args.tag or args.commit or args.dry_run or args.explicit:
-            ap.error("--check 不能与 --tag / --commit / --dry-run / --set 同时使用")
+        if args.dry_run or args.explicit:
+            ap.error("--check 不能与 --dry-run / --set 同时使用")
         version = check_versions(args.expect)
         print(f"[bump] 版本校验通过：{version}")
         return 0
@@ -226,16 +223,6 @@ def main() -> int:
 
     _write(new)
     print(f"[bump] 版本已更新：{old} -> {new}")
-
-    msg = f"release: {new}"
-    if args.commit:
-        files = [PYPROJECT, INIT, PACKAGE_JSON, PACKAGE_LOCK, UV_LOCK]
-        subprocess.run(["git", "add", *(str(path) for path in files)], check=True, cwd=ROOT)
-        subprocess.run(["git", "commit", "-m", msg], check=True, cwd=ROOT)
-        print(f"[bump] 已提交：{msg}")
-    if args.tag:
-        subprocess.run(["git", "tag", f"v{new}"], check=True, cwd=ROOT)
-        print(f"[bump] 已打 tag：v{new}（记得 git push --tags）")
     return 0
 
 

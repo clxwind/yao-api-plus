@@ -3,6 +3,7 @@ name: Release to PyPI (manual, Trusted Publishing)
 # 发布采用 PyPI Trusted Publishing（OIDC），不使用长期保存的 PyPI API Token：
 # - 仅支持人工 workflow_dispatch，普通 push 或创建 Tag 不会自动发布；
 # - 必须提供一个已存在的 vX.Y.Z Tag，并在启动时确认发布；
+# - Tag 格式、真实 Tag 存在性与检出 commit 一致性在安装依赖前校验；
 # - confirm_publish 默认 false：仍可安全构建、校验并上传 artifact，但不会运行 Publish Job；
 # - 构建 Job 只读代码、构建并上传产物；只有发布 Job 拥有 id-token: write，
 #   且运行在受保护的 release Environment 中；
@@ -33,11 +34,35 @@ jobs:
     name: Build & verify distributions
     runs-on: ubuntu-latest
     steps:
+      - name: Validate release Tag format
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag input must use the format vX.Y.Z"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Verify release Tag exists and matches checked-out commit
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          if ! git rev-parse --verify --quiet "refs/tags/${RELEASE_TAG}^{commit}" >/dev/null; then
+            echo "::error::release tag does not exist: ${RELEASE_TAG}"
+            exit 1
+          fi
+          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "${RELEASE_TAG}^{commit}")" ]]; then
+            echo "::error::checked-out commit does not match tag ${RELEASE_TAG}"
+            exit 1
+          fi
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -46,10 +71,6 @@ jobs:
         run: uv python install
       - name: Sync build dependencies (frozen)
         run: uv sync --frozen --no-default-groups --group build
-      - name: Verify requested release ref is a Tag at HEAD
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-        run: git tag --points-at HEAD | grep -Fx "$RELEASE_TAG"
       - name: Verify tag matches package and frontend versions
         env:
           RELEASE_TAG: ${{ inputs.tag }}

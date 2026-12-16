@@ -49,8 +49,8 @@
 - **公开契约**：项目名称、Python 包名、命令行名、路径契约（默认挂载路径 `/docs/yao-api-plus`，页面、静态资源与内部数据接口统一位于 `mount_path` 下）与排序扩展键 `x-yao-api-order` 属于公开契约，变更前先更新文档与契约测试（`tests/test_paths.py`、`frontend/src/utils/__fixtures__/dist-contract.spec.ts`）；不保留未声明的兼容别名。
 - **包结构**：Python 包位于 `src/yao_api_plus/`（标准 src 布局，由 `[tool.setuptools.packages.find] where = ["src"]` 发现）；依赖 `uv sync` 的可编辑安装解析导入，不要用 PYTHONPATH / sys.path 临时补路径掩盖包发现问题。
 - **前端改动**：改完源码后执行 `cd frontend && npm run build:docs`，再用 `uv run python scripts/sync_ui_dist.py` 同步到 `src/yao_api_plus/ui/dist`（wheel 内置前端），否则发行包内的界面仍是旧版。
-- **版本管理**：使用 `scripts/bump_version.py` 同步 `pyproject.toml`、`src/yao_api_plus/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 与 `uv.lock` 中的项目版本；不要对 README、CHANGELOG 等历史文档做粗放全局替换。CI 使用 `--check` 校验声明一致性。
-- **发行包**：wheel 只包含 `yao_api_plus` 运行时代码、内置前端与发行元数据；sdist 额外包含可独立运行的 Python 测试、示例与夹具。生产前端不生成 source map；`MANIFEST.in` 负责 sdist 的额外文件清单。
+- **版本管理**：使用 `scripts/bump_version.py` 同步五个文件中的六个项目版本字段：`pyproject.toml`、`src/yao_api_plus/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 顶层 version 与 `packages[""].version`、`uv.lock` 中项目包版本；不要对 README、CHANGELOG 等历史文档做粗放全局替换。CI 使用 `--check` 校验声明一致性。版本脚本不执行 Git commit 或创建 Tag。
+- **发行包**：wheel 只包含 `yao_api_plus` 运行时代码、内置前端与发行元数据；sdist 额外包含可独立运行的 Python 测试、示例与夹具。生产前端不生成 source map；`MANIFEST.in` 负责 sdist 的额外文件清单。本地预检固定写入 `dist-preflight/`，不提供自定义输出目录；只清理已知发行文件并拒绝符号链接或目录重定向。`License-Expression` 与 `THIRD_PARTY_LICENSES.md` 需区分实际打包代码和保守收录的依赖许可。
 - **验证命令**：Python 侧 `uv run ruff check .`、`uv run pytest`、`uv run python tests/smoke.py`；前端 `cd frontend && npm run typecheck && npm test`。按改动范围选择必要项，避免无谓的完整矩阵。
 - **依赖与范围**：不引入无关依赖，不改变既有默认行为，不夹带与本次任务无关的功能。
 - **文档更新**：新增/变更配置写 README；新增调研或设计写 `docs/`；只有在使用者可感知时才写 CHANGELOG。

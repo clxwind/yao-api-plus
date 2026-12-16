@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "yao-api-plus"
 version = "0.2.1"
-description = "Python 版 Knife4j：自研前端的 API 文档服务层（挂载 + 文档密码 + 多服务聚合 + 调试），基于原 yao-api 演进的独立项目"
+description = "面向 FastAPI、Flask 和 Django 的 OpenAPI 文档、在线调试与多服务聚合工具"
 readme = "README.md"
 requires-python = ">=3.9"
-license = "MIT"
+license = "MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND BlueOak-1.0.0 AND Zlib"
 license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 authors = [{ name = "yao-api authors" }]
 maintainers = [{ name = "clxwind" }]
