@@ -1,4 +1,4 @@
-"""自增 yao-api-plus 版本号，并同步 pyproject.toml 与 yao_api_plus/__init__.py。
+"""自增 yao-api-plus 版本号，并同步 pyproject.toml 与 src/yao_api_plus/__init__.py。
 
 PyPI 不允许上传重复版本号，因此每次发版前必须先 bump。
 
@@ -24,7 +24,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
-INIT = ROOT / "yao_api_plus" / "__init__.py"
+INIT = ROOT / "src" / "yao_api_plus" / "__init__.py"
 
 
 def _current() -> str:

@@ -9,7 +9,7 @@ import base64
 import json
 from pathlib import Path
 
-DIST = None  # None → 自动使用包内置 yao_api_plus/ui/dist（即便未自定义 build 也始终存在）
+DIST = None  # None → 自动使用包内置 ui/dist（src/yao_api_plus/ui/dist，即便未自定义 build 也始终存在）
 SPEC = {
     "openapi": "3.1.0",
     "info": {"title": "适配测试"},
@@ -26,6 +26,7 @@ def _basic(password: str, user: str = "admin") -> str:
 def test_flask_adapter():
     try:
         from flask import Flask
+
         from yao_api_plus import YaoFlask
     except ImportError:
         print("SKIP test_flask_adapter (flask not installed)")
@@ -53,6 +54,7 @@ def test_django_adapter_views():
     try:
         from django.conf import settings
         from django.http import HttpRequest
+
         from yao_api_plus import YaoDjango
     except ImportError:
         print("SKIP test_django_adapter_views (django not installed)")

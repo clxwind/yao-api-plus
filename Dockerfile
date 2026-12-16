@@ -36,7 +36,7 @@ RUN uv sync --frozen --no-dev --no-install-project --extra docx --extra flask --
 # 复制全部源码（前端产物从 frontend 阶段拷入并同步进包内）
 COPY . /app
 
-# 把构建好的前端产物拷进来，再同步进 yao_api_plus/ui/dist（wheel 打包用）
+# 把构建好的前端产物拷进来，再同步进 src/yao_api_plus/ui/dist（wheel 打包用）
 COPY --from=frontend /build/frontend/dist /app/frontend/dist
 RUN python scripts/sync_ui_dist.py
 

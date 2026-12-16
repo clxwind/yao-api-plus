@@ -52,7 +52,7 @@ pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
 
 可选功能依赖（按需安装）：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
 
-前端构建产物会随包一起打进 wheel（位于 `yao_api_plus/ui/dist`），安装后**无需单独构建前端**即可使用。仅当你要自定义前端时才需要自行 `vite build` 并传 `frontend_dist`。
+前端构建产物会随包一起打进 wheel（位于 `src/yao_api_plus/ui/dist`），安装后**无需单独构建前端**即可使用。仅当你要自定义前端时才需要自行 `vite build` 并传 `frontend_dist`。
 
 ```bash
 cd frontend
@@ -224,7 +224,7 @@ uv lock --check
 ### 4. 构建与打包
 
 ```bash
-# 1) 若修改了前端源码，先构建并同步到内置目录 yao_api_plus/ui/dist
+# 1) 若修改了前端源码，先构建并同步到内置目录 src/yao_api_plus/ui/dist
 cd frontend && npm ci && npm run build:docs
 cd ..
 uv run python scripts/sync_ui_dist.py
@@ -323,10 +323,10 @@ server {
 ## 目录结构
 
 ```
-yao-api-plus/
+ yao-api-plus/
 ├── AGENTS.md                # 开发协作规范：文档职责、更新日志写法与常用约定
 ├── CHANGELOG.md             # 各版本的新增、优化与修复
-├── yao_api_plus/            # Python 服务层（auth / spec / config / aggregate / security / core / 适配器 / ui/dist 内置前端）
+├── src/yao_api_plus/        # Python 包（标准 src 布局）：auth / spec / config / aggregate / security / core / 适配器 / ui/dist 内置前端
 ├── frontend/                # 自研前端源码（Vue 3 + TS + Element Plus），含 vitest 测试与 OpenAPI 测试夹具
 ├── example/                 # 演示应用：企业管理系统业务分组 + schema_tests/ 特性测试分组
 ├── tests/                   # pytest 单测 / 适配器测试 / 冒烟测试

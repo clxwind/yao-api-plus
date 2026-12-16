@@ -8,7 +8,7 @@
     uv sync   # twine 已包含在开发依赖中，构建默认使用 uv build
 
 标准本地发布流程（每次发版）：
-    1) 自增版本号（同步改 pyproject.toml 与 yao_api_plus/__init__.py）：
+    1) 自增版本号（同步改 pyproject.toml 与 src/yao_api_plus/__init__.py）：
         uv run python scripts/bump_version.py patch        # 0.2.1 -> 0.2.2
     2) （仅当改了前端）重新构建并同步前端到包内：
         uv run python scripts/publish.py --rebuild-ui      # 跑 npm build + sync_ui_dist
@@ -61,14 +61,14 @@ def _read_pyproject() -> dict:
 def _check_version() -> str:
     pyproject = _read_pyproject()
     pkg_version = pyproject["project"]["version"]
-    init_text = (ROOT / "yao_api_plus" / "__init__.py").read_text(encoding="utf-8")
+    init_text = (ROOT / "src" / "yao_api_plus" / "__init__.py").read_text(encoding="utf-8")
     m = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', init_text)
     init_v = m.group(1) if m else None
     if init_v != pkg_version:
         sys.exit(
             f"[publish] 版本不一致，请先对齐：\n"
             f"  pyproject.toml version = {pkg_version!r}\n"
-            f"  yao_api_plus/__init__.py __version__ = {init_v!r}\n"
+            f"  src/yao_api_plus/__init__.py __version__ = {init_v!r}\n"
             f"  可用：python scripts/bump_version.py patch"
         )
     print(f"[publish] 版本校验通过：{pkg_version}")
@@ -95,7 +95,7 @@ def _rebuild_ui() -> None:
     npm = shutil.which("npm") or "npm"
     subprocess.run([npm, "ci"], check=True, cwd=frontend)
     subprocess.run([npm, "run", "build:docs"], check=True, cwd=frontend)
-    print("[publish] 同步前端产物到 yao_api_plus/ui/dist ...")
+    print("[publish] 同步前端产物到 src/yao_api_plus/ui/dist ...")
     subprocess.run([sys.executable, "scripts/sync_ui_dist.py"], check=True, cwd=ROOT)
 
 

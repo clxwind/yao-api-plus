@@ -47,7 +47,8 @@
 
 - **提交与发布**：未得到明确指示前，不执行 `git commit` / `git push` / 打 Tag / 发布 PyPI；不修改已有版本的 Tag 与发行产物。
 - **公开契约**：项目名称、Python 包名、命令行名、默认访问路径、数据接口前缀与排序扩展键属于公开契约，变更前先更新文档与契约测试；不保留未声明的兼容别名。
-- **前端改动**：改完源码后执行 `cd frontend && npm run build:docs`，再用 `uv run python scripts/sync_ui_dist.py` 同步到 `yao_api_plus/ui/dist`（wheel 内置前端），否则发行包内的界面仍是旧版。
+- **包结构**：Python 包位于 `src/yao_api_plus/`（标准 src 布局，由 `[tool.setuptools.packages.find] where = ["src"]` 发现）；依赖 `uv sync` 的可编辑安装解析导入，不要用 PYTHONPATH / sys.path 临时补路径掩盖包发现问题。
+- **前端改动**：改完源码后执行 `cd frontend && npm run build:docs`，再用 `uv run python scripts/sync_ui_dist.py` 同步到 `src/yao_api_plus/ui/dist`（wheel 内置前端），否则发行包内的界面仍是旧版。
 - **验证命令**：Python 侧 `uv run ruff check .`、`uv run pytest`、`uv run python tests/smoke.py`；前端 `cd frontend && npm run typecheck && npm test`。按改动范围选择必要项，避免无谓的完整矩阵。
 - **依赖与范围**：不引入无关依赖，不改变既有默认行为，不夹带与本次任务无关的功能。
 - **文档更新**：新增/变更配置写 README；新增调研或设计写 `docs/`；只有在使用者可感知时才写 CHANGELOG。

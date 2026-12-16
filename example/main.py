@@ -39,10 +39,10 @@ from fastapi import (
 )
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from yao_api_plus import YaoAPI, order
 
 from example.schema_tests import TAGS as SCHEMA_TEST_TAGS
 from example.schema_tests import router as schema_tests_router
+from yao_api_plus import YaoAPI, order
 
 app = FastAPI(
     title="企业管理系统 API（演示）",
@@ -1421,7 +1421,7 @@ def _load_changelog_markdown() -> str:
     return lead + body
 
 
-# 默认使用包内置前端产物（yao_api_plus/ui/dist），无需单独配置 frontend_dist
+# 默认使用已安装包的内置前端产物（src/yao_api_plus/ui/dist），无需单独配置 frontend_dist
 YaoAPI(
     app,
     # 契约路径保持为 /docs/yao-api（内置前端以该 base 构建，不随项目品牌更名而变化）

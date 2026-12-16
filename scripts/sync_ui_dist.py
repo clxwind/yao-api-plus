@@ -1,4 +1,4 @@
-"""把前端构建产物 frontend/dist 同步进 yao_api_plus/ui/dist（wheel 打包用）。
+"""把前端构建产物 frontend/dist 同步进 src/yao_api_plus/ui/dist（wheel 打包用）。
 
 本地重新 build 前端后运行：
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "frontend" / "dist"
-DST = ROOT / "yao_api_plus" / "ui" / "dist"
+DST = ROOT / "src" / "yao_api_plus" / "ui" / "dist"
 
 
 def main() -> int:

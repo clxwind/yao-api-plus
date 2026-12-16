@@ -16,6 +16,7 @@ import sys
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
 from yao_api_plus import YaoAPI
 from yao_api_plus.aggregate import merge_specs
 

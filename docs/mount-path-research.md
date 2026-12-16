@@ -20,12 +20,12 @@
 
 | 位置 | 内容 | 性质 |
 | --- | --- | --- |
-| `yao_api_plus/core.py` | `mount_path="/docs/yao-api"` 默认值；`add_api_route("/yao-api/{auth,openapi,config}.json")`；`_mount_ui` 用 `StaticFiles(html=True)` 挂载 SPA；报错提示 `base={mount_path}/` | 数据前缀硬编码 |
-| `yao_api_plus/flask_adapter.py` | `@bp.route("/yao-api/*.json")` 三条；UI 路由 `f"{mount_path}/"` + `/<path:filename>` | 同上 |
-| `yao_api_plus/django_adapter.py` | `path("yao-api/*.json")` 三条；UI 路由取自 `mount_path` | 同上 |
-| `yao_api_plus/cli.py` | `--mount-path` 默认 `/docs/yao-api`；无数据前缀参数 | 同上 |
-| `yao_api_plus/spec.py` | `INTERNAL_PATH_PREFIX = "/yao-api/"`，从 spec 中剔除内部路由 | 与数据前缀耦合 |
-| `yao_api_plus/config.py` | 文档字符串提及 `/yao-api/config.json` | 注释 |
+| `src/yao_api_plus/core.py` | `mount_path="/docs/yao-api"` 默认值；`add_api_route("/yao-api/{auth,openapi,config}.json")`；`_mount_ui` 用 `StaticFiles(html=True)` 挂载 SPA；报错提示 `base={mount_path}/` | 数据前缀硬编码 |
+| `src/yao_api_plus/flask_adapter.py` | `@bp.route("/yao-api/*.json")` 三条；UI 路由 `f"{mount_path}/"` + `/<path:filename>` | 同上 |
+| `src/yao_api_plus/django_adapter.py` | `path("yao-api/*.json")` 三条；UI 路由取自 `mount_path` | 同上 |
+| `src/yao_api_plus/cli.py` | `--mount-path` 默认 `/docs/yao-api`；无数据前缀参数 | 同上 |
+| `src/yao_api_plus/spec.py` | `INTERNAL_PATH_PREFIX = "/yao-api/"`，从 spec 中剔除内部路由 | 与数据前缀耦合 |
+| `src/yao_api_plus/config.py` | 文档字符串提及 `/yao-api/config.json` | 注释 |
 
 ### 2.2 前端
 

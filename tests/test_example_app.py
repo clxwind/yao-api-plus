@@ -16,7 +16,10 @@ pytest.importorskip("example.main", reason="演示应用仅存在于仓库内")
 
 import example.main as demo  # noqa: E402
 
-DIST = Path(demo.__file__).resolve().parent.parent / "yao_api_plus" / "ui" / "dist"
+import yao_api_plus  # noqa: E402
+
+# 演示应用默认使用「已安装包」的内置前端产物（src 布局下位于 src/yao_api_plus/ui/dist），按包位置定位而非仓库相对路径
+DIST = Path(yao_api_plus.__file__).resolve().parent / "ui" / "dist"
 
 
 def test_demo_app_mounts_docs_at_contract_path():
