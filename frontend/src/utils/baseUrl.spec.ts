@@ -11,7 +11,7 @@ import {
 } from './baseUrl'
 
 /**
- * 业务 Base URL 解析（Path-02B）：手动 → Operation / Path Item / 全局 servers → origin + 部署前缀 → origin。
+ * 业务 Base URL 解析：手动 → Operation / Path Item / 全局 servers → origin + 部署前缀 → origin。
  * 挂载路径不参与；相对 servers 按所属 OpenAPI 文档来源解析；无效地址明确报错。
  */
 const ORIGIN = 'https://example.com'

@@ -1,6 +1,6 @@
 """文档挂载路径的规范化与校验（FastAPI / Flask / Django / CLI 共用）。
 
-路径契约（Path-01）：文档页面、静态资源与内部数据接口统一位于同一 ``mount_path`` 之下::
+路径契约：文档页面、静态资源与内部数据接口统一位于同一 ``mount_path`` 之下::
 
     {mount_path}/                 文档页面（SPA 入口 index.html）
     {mount_path}/assets/*         内置前端静态资源

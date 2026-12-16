@@ -1,6 +1,6 @@
 import type { OpenAPISpec, OperationObject, PathItemObject, ServerObject } from '@/types/openapi'
 
-// 业务请求 Base URL 解析（Path-02B）。
+// 业务请求 Base URL 解析。
 //
 // 概念区分：
 // - mount_path：文档工具自身的挂载路径，只负责页面 / 静态资源 / 内部数据接口，绝不拼进业务请求；

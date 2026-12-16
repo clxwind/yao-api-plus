@@ -26,7 +26,7 @@ import { isRef, schemaTypeName, generateExample, resolveRef } from './schema'
 import { safeFileName, downloadBlob } from './export-md'
 
 // 离线导出 Word：由已加载的 spec 在前端生成真实 .docx，零后端依赖。
-// 与 Markdown/HTML 导出同源（§6.4 / M2「Word 导出」）。
+// 与 Markdown/HTML 导出同源。
 
 const HEADER_FILL = 'F5F7FA'
 const CODE_FILL = 'F4F4F5'

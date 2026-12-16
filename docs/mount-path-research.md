@@ -1,13 +1,10 @@
 # 访问路径调研：mount_path 支持程度与可配置化方案
 
-> 状态：**Path-01 已实施统一挂载路径体系**（默认 `/docs/yao-api-plus/`，页面、静态资源与数据接口同路径，内置前端采用相对 base）。本文保留 Path-01 之前的调研结论作为背景记录；第 5 节中「阶段 A/B」的挂载路径解耦与数据前缀可配置目标已由统一挂载路径方案取代，「阶段 C」的 Path-02 事项（反代前缀、多实例隔离、与原版共存验证）已由后续 Path-02B / 02C 完成。当前契约以 README「路径契约」与 `tests/test_paths.py` 为准。
+> **历史背景**：本文记录 Path-01 之前关于挂载路径支持程度和可配置化方案的调研。第 5、6 节中的阶段划分与接口设计是当时的建议，不是当前实现；文中旧路径 `/yao-api/*`、固定 `/docs/yao-api/` 等描述仅代表当时状态。
 >
-> Path-02A 补充：多实例的浏览器存储隔离已实现（`frontend/src/store/instanceStorage.ts`，键前缀 `yao-api-plus:{实例标识}:`），文档登录凭证不再跨实例串用；反向代理前缀下的 Base URL / `root_path` / `SCRIPT_NAME` 验证与原版共存综合验证仍属 Path-02B / 02C 范围。
+> **最终结论**：当前实现采用统一的 `mount_path` 体系（默认 `/docs/yao-api-plus/`），页面、静态资源和内部数据接口都位于该路径下；内置前端使用相对 base，可挂载到任意合法路径。多实例存储隔离、反向代理部署前缀、业务 Base URL 解析、Flask 多实例和与原版 yao-api 共存均已实现。当前契约以 README「路径契约」与 `tests/test_paths.py` 为准。
 >
-> Path-02B 补充：反向代理部署前缀与业务 Base URL 解析已实现并经真实代理验证（`config.json` 下发 `root_path` / `openapi_url`，相对地址重定向，`frontend/src/utils/baseUrl.ts` 解析优先级与来源语义，聚合来源标记 `x-yao-api-source`），推荐配置与限制见 README「反向代理带部署前缀」「调试业务请求地址解析」。
->
-> Path-02C 补充：Flask Blueprint 使用按规范化挂载路径生成的独立命名空间，同一应用可挂载多个相互隔离的文档实例，并已与原版 yao-api 的固定 `yao_docs` Blueprint 在两种注册顺序下验证共存；认证配置改为成对校验，CLI 移除 `--reload` 并明确仅支持 FastAPI。
-> 实验环境：FastAPI + Starlette 1.10 + 内置前端产物（vite 5.4.21 构建），Chrome 158 无头验证。
+> 文中实验环境为历史记录：FastAPI + Starlette 1.10 + 内置前端产物（vite 5.4.21 构建），Chrome 158 无头验证。
 
 ## 1. 结论速览
 
@@ -68,7 +65,7 @@
 | 自定义挂载 `/my-docs` + `vite build --base=/my-docs/` + `frontend_dist` | 200 | 全部 200 | 同上 |
 | 嵌套挂载 `/internal/api-docs` + **相对 base（`--base=./`）** 产物 | 200；浏览器实测 SPA 正常加载、菜单默认折叠、favicon 200 `image/svg+xml` | `./assets/...` 相对解析正确 | 仍为 `/yao-api/*.json` |
 
-## 5. 推荐方案（分阶段，均不改变现有默认值）
+## 5. 当时建议的方案（历史记录，未按此实现）
 
 ### 阶段 A：挂载路径解耦（低风险，可随 0.2.x 交付）
 
@@ -89,8 +86,8 @@
 - **不建议直接更改默认值**：已接入的业务项目、反代白名单、书签与自动化脚本都指向 `/docs/yao-api/`；README 的"前后端契约路径未变"承诺会被打破。
 - 推荐作为**显式可选值**提供（`YaoAPI(app, mount_path="/docs/yao-api-plus", data_path="/yao-api-plus")`），并在 README 增加"品牌路径"示例；若未来要改默认值，放到 minor 版本并在 CHANGELOG 明确迁移步骤。
 
-## 6. 兼容性与冲突规避
+## 6. 兼容性与冲突规避（当时分析）
 
 - **现有项目**：阶段 A/B 均不改变默认行为（默认仍为 `/docs/yao-api/` + `/yao-api/*`），已接入项目零改动；新增参数全部可选。
-- **与原版 yao-api 共存**：当前两者都占用 `/yao-api/*`，同进程必然冲突（README 已建议卸载原包）。阶段 B 落地后，可用 `data_path="/yao-api-plus"` 与原版并存于同一应用 / 同一域名；`x-yao-api-order` 扩展键保持兼容不改。
+- **与原版 yao-api 共存**：调研时两者都占用 `/yao-api/*`，同进程会冲突。最终实现改为统一的 `mount_path` 体系，并为 Flask 实例使用独立 Blueprint 命名空间，详见 README；`x-yao-api-order` 扩展键保持兼容不改。
 - **变更风险控制**：仓库已有契约测试（曾因更名期间路径不一致导致白屏/404 而加入），任何路径调整都应先改契约测试再改实现，保持 CI 为准。

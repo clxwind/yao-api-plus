@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,8 +9,23 @@ description = "Python 版 Knife4j：自研前端的 API 文档服务层（挂载
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
 authors = [{ name = "yao-api authors" }]
+maintainers = [{ name = "clxwind" }]
 keywords = ["openapi", "swagger", "api-docs", "knife4j", "fastapi", "documentation", "yao-api-plus"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Documentation",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = [
     "fastapi>=0.100",
     "starlette>=0.27",
@@ -55,12 +70,15 @@ dev = [
 [project.scripts]
 yao-api-plus-serve = "yao_api_plus.cli:main"
 
+[project.urls]
+Homepage = "https://github.com/clxwind/yao-api-plus"
+Repository = "https://github.com/clxwind/yao-api-plus"
+Issues = "https://github.com/clxwind/yao-api-plus/issues"
+Changelog = "https://github.com/clxwind/yao-api-plus/blob/main/CHANGELOG.md"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["yao_api_plus*"]
-
-[tool.setuptools]
-license-files = ["LICENSE"]
 
 [tool.setuptools.package-data]
 "yao_api_plus.ui" = ["dist/**/*", "dist/*"]

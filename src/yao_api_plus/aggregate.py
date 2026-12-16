@@ -4,7 +4,7 @@
 tags 到主 spec，给前端一个统一入口。合并在 ``YaoAPI`` 初始化时同步完成并缓存，
 避免每次请求都打远程。
 
-来源语义（Path-02B）：合并时为来自远程服务的 Path Item 打上 ``x-yao-api-source``
+来源语义：合并时为来自远程服务的 Path Item 打上 ``x-yao-api-source``
 扩展（服务名称与拉取地址），并把远程 spec 的全局 ``servers`` 下沉到未自行声明
 servers 的 Path Item，使前端能按「所属 OpenAPI 文档的来源」解析相对服务器地址，
 而不会误把文档页面地址或内部转发地址当作业务服务器。

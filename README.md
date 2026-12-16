@@ -1,14 +1,20 @@
 # yao-api-plus · Python 版 Knife4j
 
+[![CI](https://github.com/clxwind/yao-api-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/clxwind/yao-api-plus/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体验带到 Python 生态（FastAPI 优先）。
-**前端完全自研（Vue 3 + Element Plus）**，后端负责挂载构建产物、文档密码鉴权、可选的多服务聚合与在线调试。
+**前端采用自研的 Vue 3 + Element Plus 界面**，后端负责挂载构建产物、文档密码鉴权、可选的多服务聚合与在线调试。
 
 > **项目来源**：yao-api-plus 基于开源项目 [yao-api](LICENSE)（MIT，Copyright (c) 2026 yao-api authors）0.1.2 版本演进而来的独立二次开发项目。
 > 原项目的版权声明与 MIT 协议完整保留；本仓库的增强与修复由 yao-api-plus 维护者完成，原项目历史贡献归属于原作者。
 >
-> **第三方资源**：站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径形式使用，不包含字体文件。
+> **维护者**：GitHub [@clxwind](https://github.com/clxwind)
 >
-> **当前状态**：**内部使用版本 0.2.1，尚未发布到 PyPI**（未取得 PyPI 对应名称的发布资格），请通过本地 wheel 安装。
+> **第三方资源**：站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径形式使用，不包含字体文件。
+> 完整第三方许可文本见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+>
+> **当前状态**：项目尚未发布到 PyPI。仓库公开后，在首次发布到 PyPI 前可从 GitHub 源码安装；正式发布后可按 PyPI 名称安装。
 >
 > **版本说明**：原 yao-api 的历史版本与 `v0.1.0` Tag 保留不变；yao-api-plus 的独立版本从 `0.2.0` 开始。
 
@@ -19,36 +25,38 @@ yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体�
 - 登录鉴权（可选）：用户名与密码（FastAPI `doc_username`、Flask / Django `auth_username`；密码参数统一为 `doc_password`）**成对设置**才开启；启用后前端先展示登录页，凭证正确才加载接口数据。两项都未设置（`None` 或空字符串）时公开，只设置其中一项会直接报错，不会静默关闭认证
 - 多服务聚合：合并多个 OpenAPI 到统一入口
 - 文档展示：请求参数按 Path / Query / Header / Cookie / 请求体分组；DTO 递归字段树（数组 / 字典 / 组合 Schema / `$ref` / 递归模型）；约束可读化（范围合并、排他边界、原始关键字悬停查看）；请求 / 响应示例 JSON 高亮并区分「OpenAPI 声明 / 自动生成 / 无法生成」
-- 调试：默认发送真实请求（可按接口切换为模拟响应），非 JSON 参数默认留空（default / example 仅作辅助提示），JSON 请求体自动生成示例，全局 Header / Query 继承 + 局部覆盖（大小写不敏感合并），必填 Path 缺失阻止发送，慢请求可取消且切换标签不丢失状态
+- 调试：默认发送真实请求（可按接口切换为模拟响应），非 JSON 参数默认留空（default / example 仅作辅助提示），JSON 请求体自动生成示例，全局 Header / Query 继承 + 局部覆盖（大小写不敏感合并），必填 Path 缺失阻止发送，重复发送或关闭接口标签时会中止前一次请求，切换标签不丢失状态
 - 自定义 Markdown 文档页、全局参数、接口搜索、主题换肤、离线导出（Markdown / HTML / Word / 打印 PDF）、蓝白配色站点图标（SVG favicon，随挂载路径提供）
 - 演示应用：企业管理系统 + 12 个「测试 · xxx」Schema 特性测试分组（约 100 个接口）与请求回显接口；Schema 覆盖矩阵见 [docs/schema-feature-matrix.md](docs/schema-feature-matrix.md)
 
-## 安装（内部版本，通过本地 wheel）
+## 安装
 
-构建产物：`dist/yao_api_plus-0.2.1-py3-none-any.whl`（见「构建与打包」）。安装后**无需 Node.js / 前端源码 / 原仓库**，内置前端随包提供。
+**项目尚未发布到 PyPI。** 仓库公开后、PyPI 发布前，可通过 GitHub 源码安装；若仓库尚未公开，需要等待公开或由维护者提供访问权限。以下命令以已获得仓库访问权限为前提：
 
-**uv 项目（添加为项目依赖，写入 `pyproject.toml`）：**
-
-```bash
-# 在你的项目目录中（路径按实际位置调整；也可用 file:/// 绝对路径）
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl"
-# 需要适配器时追加 extras：
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
-
-# 或仅安装到当前虚拟环境（不改 pyproject）：
-uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl"
-```
-
-`uv add` 本地 wheel 会以 `yao-api-plus @ file:///...` 的直链形式写入依赖；若后续迁入私有索引，改为对应版本约束即可。
-
-**pip：**
+### 从 GitHub 源码安装
 
 ```bash
-pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl"
-pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
+git clone https://github.com/clxwind/yao-api-plus.git
+cd yao-api-plus
+pip install .
+
+# 需要 Flask / Django 适配器或 Word 导出时追加 extras：
+pip install ".[flask,django,docx]"
 ```
 
-验证：`python -c "import yao_api_plus; print(yao_api_plus.__version__)"` → `0.2.1`。
+使用 uv 的项目可以直接添加为依赖：
+
+```bash
+uv add "yao-api-plus @ git+https://github.com/clxwind/yao-api-plus.git"
+```
+
+安装后**无需 Node.js、前端源码或原仓库**，内置前端随包提供。验证：
+
+```bash
+python -c "import yao_api_plus; print(yao_api_plus.__version__)"
+```
+
+正式发布到 PyPI 后，将支持 `pip install yao-api-plus` 与对应的 extras 写法。
 
 可选功能依赖（按需安装）：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
 
@@ -62,7 +70,7 @@ npm run build:docs   # 仅在自定义前端时才需要（相对 base ./，产�
 
 ### 从原 yao-api 迁移
 
-- Python 导入：`from yao_api import YaoAPI` → `from yao_api_plus import YaoAPI`（`YaoFlask` / `YaoDjango` / `order` 同理）；类名、函数签名、集成方式与功能行为不变。
+- Python 导入：`from yao_api import YaoAPI` → `from yao_api_plus import YaoAPI`（`YaoFlask` / `YaoDjango` / `order` 同理）；类名、主要函数签名和接入方式保持一致，行为差异见下文兼容性说明与 CHANGELOG。
 - CLI：`yao-api-serve` → `yao-api-plus-serve`（常用参数保持一致；`--reload` 已移除，见下文）。**不保留**旧导入路径与旧命令的兼容别名，请一并卸载原 `yao-api` 包以免两者同时挂载。
 - 访问路径已统一为挂载路径体系（见下文「路径契约」）：默认页面为 `/docs/yao-api-plus/`，内部数据接口位于同一挂载路径下，原 `/yao-api/*` 前缀不再使用；反向代理 / 网关白名单需同步放行新路径。`x-yao-api-order` 排序扩展键保持不变。
 
@@ -85,7 +93,7 @@ npm run build:docs   # 仅在自定义前端时才需要（相对 base ./，产�
 `mount_path` 是文档工具**独占的路由命名空间**：其下的全部子路径由文档工具接管（页面、静态资源与内部数据接口），业务路由不应注册在该路径之下——初始化时已存在的冲突路由会直接报错，初始化后才注册到该路径下的业务路由将被文档静态挂载覆盖而无法访问（日志会给出警告）。
 
 ```text
-{mount_path}/                      文档页面（无末尾斜杠访问时 307/308 重定向到此，保留查询参数）
+{mount_path}/                      文档页面（无末尾斜杠访问时重定向到此：FastAPI 307 / Flask 308 / Django 302，保留查询参数）
 {mount_path}/assets/*              内置前端静态资源（JS / CSS / favicon，相对路径引用）
 {mount_path}/auth.json             是否需要登录（公开）
 {mount_path}/openapi.json          聚合后的 OpenAPI 文档（受文档密码保护）
@@ -93,6 +101,7 @@ npm run build:docs   # 仅在自定义前端时才需要（相对 base ./，产�
 ```
 
 - `mount_path` 允许有无末尾斜杠；拒绝根路径 `/`、完整 URL、查询参数 / 片段、空白、`..` 等存在安全歧义的写法（抛出 `ValueError`）。
+- 无末尾斜杠访问页面时，FastAPI 返回 `307`、Flask 返回 `308`、Django 返回 `302`，均使用相对 `Location` 并保留查询参数。
 - 挂载前检测宿主应用中与 `mount_path` 冲突的已有路由（位于其下，或会吞掉它的父级子应用挂载），冲突时明确报错而非静默覆盖。
 - OpenAPI 文档只精确剔除文档工具自身注册的三个内部数据接口（FastAPI 下它们本身以 `include_in_schema=False` 注册），不按前缀过滤：业务接口即使位于挂载路径之下或旧前缀 `/yao-api/` 下也不会被删除。若业务路由在 `YaoAPI(...)` 之后才注册且位于挂载路径之下，它会被文档静态挂载覆盖而无法访问，日志会给出警告（Flask / Django 的匹配规则不受此影响或取决于 URL 配置顺序）。
 - 宿主应用自身的 `/docs`、`/redoc`、`/openapi.json` 等原生文档路由不受影响；`openapi_url` 参数仅用于指明宿主 OpenAPI 文档地址。
@@ -289,12 +298,13 @@ uv run python scripts/sync_ui_dist.py
 uv build
 uv run twine check dist/*.whl dist/*.tar.gz
 
-# 本地发布脚本预演（不上传 PyPI）
-uv run python scripts/publish.py --dry-run
+# 本地发布预检（构建到 dist-preflight/ + twine check，不上传 PyPI）
+uv run python scripts/publish.py
 ```
 
 - CI：`.github/workflows/ci.yml` 基于 `uv`（`--frozen` 锁定依赖 + `uv lock --check`）：`ruff` 全仓库静态检查 → 前端 `typecheck` + `npm test` → 多 Python 版本（3.9~3.13）`pytest` & 冒烟测试 → 前端生产构建（不含开发 Mock）+ `sync_ui_dist.py` 完整性校验 + `uv build` + `twine check`。
-- 自动发布：`.github/workflows/release.yml` 已保留 OIDC 发布机制，默认仅支持手动触发并需显式确认，避免独立仓库误触发原 PyPI 发布。
+- 版本管理：`uv run python scripts/bump_version.py --check` 校验版本声明一致性；`scripts/bump_version.py` 会同步 `pyproject.toml`、`src/yao_api_plus/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 与 `uv.lock` 中属于本项目自身的版本字段。
+- 发布：`.github/workflows/release.yml` 仅由人工 `workflow_dispatch` 触发，需提供已有 `vX.Y.Z` Tag 并显式确认；构建 Job 校验 Tag 指向当前提交、源码版本与最终 wheel/sdist 元数据版本一致。构建与发布分属两个 Job，只有发布 Job 使用 `release` Environment 与 OIDC 权限。正式发布前需由维护者在 GitHub 和 PyPI 侧配置 Trusted Publisher；普通 push 或创建 Tag 不会自动发布。
 
 ## 部署
 
@@ -423,7 +433,7 @@ YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhos
 - **跨域发送**：跨源判断基于最终解析出的实际请求 URL（含 servers 自动选中的外部服务器与手动 Base URL）。目标与文档站点不同源时界面持续提示，且**所有跨源业务请求发送前都会弹出确认并展示实际目标地址**（Query、请求体、自定义 Header 同样可能包含敏感数据），取消则不发送。非 http(s)、嵌入用户名密码的目标一律拒绝。
 - **业务请求不跟随重定向**：在线调试以 `redirect: 'manual'` 发送，目标返回重定向时立即阻止并提示（浏览器只暴露 opaqueredirect，不披露 Location / 状态码 / 响应体），不会向下一跳发送任何请求或凭证，不自动重试，也不依赖浏览器移除 `Authorization`。文档页面自身的末尾斜杠重定向不受影响。
 - **跨源调试白名单**：文档页默认 `Content-Security-Policy` 为 `connect-src 'self'`，跨源调试请求会被浏览器拦截（无论目标服务的 CORS 配置如何）。需要时通过 `allowed_connect_origins` 精确放行目标源（仅接受 http(s) Origin，规范化与浏览器 `URL.origin` 一致：主机小写、省略默认端口 80 / 443、保留 IPv6 方括号；仅加入 `connect-src`，见「反向代理带部署前缀」）；前端在发送前检查目标源是否已放行，未放行时给出明确提示。本工具不新增后端请求代理，也不绕过 CORS / 混合内容限制。
-- **业务请求的 Cookie 与请求头**：在线调试对同源请求携带浏览器 Cookie 并接受 `Set-Cookie`（与 v0.2.1 一致，可直接调试 Cookie / Session 认证的同源接口）；跨源请求（含白名单目标）不携带浏览器 Cookie、不保存 `Set-Cookie`。用户在「全局参数设置」或接口参数中配置的 `Authorization` 等头始终按配置发送；未配置 `Accept` 时自动补充 `application/json, text/plain, */*`，用户配置的 `Accept` 优先。浏览器不支持 GET / HEAD 携带请求体，调试此类接口时会在发送前明确提示（不会显示为网络错误）。
+- **业务请求的 Cookie 与请求头**：在线调试对同源请求携带浏览器 Cookie 并接受 `Set-Cookie`（可直接调试 Cookie / Session 认证的同源接口）；跨源请求（含白名单目标）不携带浏览器 Cookie、不保存 `Set-Cookie`。用户在「全局参数设置」或接口参数中配置的 `Authorization` 等头始终按配置发送；未配置 `Accept` 时自动补充 `application/json, text/plain, */*`，用户配置的 `Accept` 优先。浏览器不支持 GET / HEAD 携带请求体，调试此类接口时会在发送前明确提示（不会显示为网络错误）。
 - **浏览器 Cookie 限制**：脚本无法通过 XHR/fetch 设置 `Cookie` 请求头，调试区的 Cookie 参数在浏览器中**不会被发送**（界面已提示）；需要验证 Cookie 请在文档站点域下设置真实 Cookie 或使用 API 调试工具 / 后端代理。
 - **X-Forwarded-For**：限速以直连客户端 IP 计数，反向代理场景需在宿主应用正确配置可信代理，否则所有请求可能被归为同一 IP。
 
@@ -433,6 +443,7 @@ YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhos
 - 多命名 `examples` 仅取第一个；`components/examples` 的 Example Object `$ref` 暂不解析。
 - `prefixItems` 元组仅展示首元素；`not` / `if-then-else` / `contains` 仅提示查看 Open 原始定义。
 - 调试区无法区分「未填写」与「主动发送空字符串」；不支持「本次禁用全局 Header」；数组型 Query 参数为单输入框。
+- 调试区不提供独立的请求取消按钮；重复发送同一接口或关闭其标签时会中止未完成请求。
 - Script 代码生成（cURL / Python / JS）未注入参数与全局 Header；离线导出（Markdown / Word）尚未迁移到统一 Schema 解析层。
 - 实例级存储隔离只是命名空间隔离，**不是**同源页面之间的安全沙箱：同一源下的任何页面仍可读取整个 `localStorage` / `sessionStorage`（含其他实例的凭证与全局参数）；未新增凭证加密。
 - 跨源调试默认被文档页 CSP `connect-src 'self'` 拦截，需通过 `allowed_connect_origins` 放行（代理层追加更宽松的 CSP 头无效，多个 CSP 头取交集）；跨源目标还需自身允许 CORS。重定向响应不披露 Location / 状态码，用户需手动调整 Base URL。GET / HEAD 无法携带请求体（浏览器限制，界面会提示）。
@@ -452,10 +463,17 @@ YaoAPI(app, allowed_connect_origins=["https://api.example.com", "http://localhos
 ├── frontend/                # 自研前端源码（Vue 3 + TS + Element Plus），含 vitest 测试与 OpenAPI 测试夹具
 ├── example/                 # 演示应用：企业管理系统业务分组 + schema_tests/ 特性测试分组
 ├── tests/                   # pytest 单测 / 适配器测试 / 冒烟测试
-├── scripts/                 # 版本自增 / 前端产物同步（含完整性校验）/ 本地发布预演
+├── scripts/                 # 版本自增 / 前端产物同步（含完整性校验）/ 本地发布预检
 ├── docs/                    # 技术设计与调研（如 schema-feature-matrix.md、mount-path-research.md）
 ├── .github/workflows/       # CI（ruff + 前端检查 + 多版本 pytest + 构建）与手动确认的发布流程
+├── LICENSE / THIRD_PARTY_LICENSES.md  # 项目与第三方许可声明
 └── Dockerfile / docker-compose.yml
 ```
 
 文档职责划分与更新日志写法见 [AGENTS.md](AGENTS.md)：使用者可感知的变更写 `CHANGELOG.md`，操作与配置写本 README，实现细节留在 Git 提交中，设计与调研写 `docs/`。
+
+## 许可证
+
+yao-api-plus 以 MIT 许可证发布，完整文本见 [LICENSE](LICENSE)；原 yao-api 项目的版权声明与许可一并保留。当前维护者信息见本仓库 `pyproject.toml` 与 GitHub 项目主页。
+
+内置前端使用的第三方组件及站点图标字体轮廓的许可见 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

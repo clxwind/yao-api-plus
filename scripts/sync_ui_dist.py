@@ -44,6 +44,14 @@ def main() -> int:
     if missing:
         print(f"[sync_ui_dist] index.html 引用的资源不存在：{missing}")
         return 1
+    source_maps = sorted(p.relative_to(SRC).as_posix() for p in SRC.rglob("*.map"))
+    if source_maps:
+        print(f"[sync_ui_dist] 生产构建不应包含 source map：{source_maps}")
+        return 1
+    for js in SRC.rglob("*.js"):
+        if "sourceMappingURL=" in js.read_text(encoding="utf-8"):
+            print(f"[sync_ui_dist] 生产 JS 不应引用 source map：{js.relative_to(SRC).as_posix()}")
+            return 1
     if (SRC / "yao-api").exists():
         print("[sync_ui_dist] 警告：构建产物包含开发 Mock 目录 yao-api/（publicDir 应为 false），已跳过复制")
     stale = sorted(p.name for p in (DST / "assets").glob("*") ) if (DST / "assets").exists() else []

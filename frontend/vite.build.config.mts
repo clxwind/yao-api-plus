@@ -9,6 +9,7 @@ import { fileURLToPath, URL } from 'node:url'
 //   （见 src/api/openapi.ts），同样不依赖构建期路径；
 // - publicDir: false —— public/ 下的 Mock 仅供开发服务器使用，不复制进发布产物；
 // - emptyOutDir: true —— 每次构建清空 dist，避免历史 hash 文件堆积后被 sync 进 wheel。
+// - sourcemap: false —— 正式发布产物不包含 source map（开发调试由开发服务器负责）。
 export default defineConfig({
   plugins: [vue()],
   publicDir: false,
@@ -21,6 +22,6 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    sourcemap: true
+    sourcemap: false
   }
 })

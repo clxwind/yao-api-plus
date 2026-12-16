@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * 路径契约（Path-01）回归测试：文档页面、静态资源与内部数据接口统一位于 mount_path 之下
+ * 路径契约回归测试：文档页面、静态资源与内部数据接口统一位于 mount_path 之下
  * （默认 /docs/yao-api-plus）。从「源码配置 + 实际构建产物」两端锁定契约：
  * - 前端生产构建使用相对 base（./），不绑定任何挂载路径；
  * - 前端不硬编码内部数据接口路径，按文档页面 URL 解析；
@@ -18,11 +18,13 @@ describe('路径契约（统一挂载路径 /docs/yao-api-plus）', () => {
     expect(cfg).toMatch(/base:\s*['"]\.\/['"]/)
     expect(cfg).not.toMatch(/base:\s*['"]\/docs\//)
     expect(cfg).toMatch(/publicDir:\s*false/)
+    expect(cfg).toMatch(/sourcemap:\s*false/)
   })
 
   it('Vite 开发服务器按默认挂载路径提供页面，并只代理三个内部数据接口', () => {
     const cfg = read('frontend/vite.config.ts')
     expect(cfg).toMatch(/base:\s*['"]\/docs\/yao-api-plus\/['"]/)
+    expect(cfg).toMatch(/sourcemap:\s*false/)
     expect(cfg).toMatch(/DATA_FILES = \['openapi\.json', 'config\.json', 'auth\.json'\]/)
     expect(cfg).toMatch(/\/docs\/yao-api-plus\/\$\{file\}/)
     // 不再代理旧的独立数据接口前缀
@@ -65,6 +67,15 @@ describe('路径契约（统一挂载路径 /docs/yao-api-plus）', () => {
     // 在线调试的业务请求层与文档挂载路径无关（使用 Base URL / servers）
     const request = read('frontend/src/api/request.ts')
     expect(request).not.toMatch(/\/yao-api\/|\/docs\//)
+  })
+
+  it('正式生产产物不包含 source map 文件或 sourceMappingURL 引用', () => {
+    const assetDir = resolve(repoRoot, 'src/yao_api_plus/ui/dist/assets')
+    const files = readdirSync(assetDir)
+    expect(files.filter((f) => f.endsWith('.map'))).toEqual([])
+    for (const file of files.filter((f) => f.endsWith('.js'))) {
+      expect(readFileSync(resolve(assetDir, file), 'utf-8')).not.toContain('sourceMappingURL=')
+    }
   })
 
   it('后端三端适配器与 CLI 的默认挂载路径为 /docs/yao-api-plus，不再注册 /yao-api/* 路由', () => {

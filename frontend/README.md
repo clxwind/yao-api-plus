@@ -1,64 +1,85 @@
-# yao-api-plus 前端（自研）
+# yao-api-plus 前端
 
-yao-api-plus 的文档前端，**完全从零自研**（Vue 3 + Vite + TypeScript + Element Plus），对标 Knife4j 的本土化 API 文档体验。当前为 **M0**：分组树 + 接口列表 + 只读详情。调试区、全局参数、离线导出将在 M1 / M2 实现。
+yao-api-plus 的文档前端，使用 Vue 3、Vite、TypeScript、Pinia 与 Element Plus 自研界面。后端负责挂载构建产物及提供 OpenAPI / 文档配置 / 鉴权状态数据。
+
+当前实现范围包括：分组树与接口搜索、接口详情、Schema 字段树与请求/响应示例、在线调试与全局参数、模拟响应、文档登录、自定义 Markdown 文档、多标签页状态、主题切换，以及 Markdown / HTML / Word / PDF 离线导出。
 
 ## 工程结构
 
-```
+```text
 frontend/
-├── public/                     # 开发期 mock（无后端即可运行；dev server 在 base 路径下提供，生产构建不复制）
-│   ├── openapi.json       #   示例 OpenAPI 3.1
-│   ├── config.json        #   文档配置（title / group_order / global_headers）
-│   └── auth.json          #   鉴权状态 mock
+├── public/                     # 开发期 Mock（openapi.json / config.json / auth.json）
 ├── src/
-│   ├── assets/favicon.svg  # 站点图标（index.html <link rel="icon"> 引用；生产构建随 base 打包到 assets/）
-│   ├── types/openapi.ts   # OpenAPI 3.1 类型 + 视图模型（单一事实来源）
-│   ├── api/openapi.ts     # 数据访问层：按文档页面 URL 解析 {mount_path}/*.json，拉取 spec / config / auth
-│   ├── utils/             # 纯函数：spec 归一化、schema 展示
-│   ├── store/doc.ts       # Pinia 状态层：加载 / 搜索 / 选中
-│   ├── components/        # 视图组件（布局 / 分组树 / 列表 / 详情 / 徽标）
-│   ├── App.vue / main.ts  # 入口
-│   └── styles/main.css
-├── vite.config.ts         # @ 别名 + base /docs/yao-api-plus/ + 三个数据接口代理到后端
-├── vite.build.config.mts  # 生产构建：相对 base ./（同一产物可挂载到任意 mount_path）
-└── package.json
+│   ├── api/                    # 文档数据接口、文档基址解析、在线调试请求层
+│   ├── assets/                 # 站点图标等资源
+│   ├── components/             # 布局、分组树、接口详情、调试区、导出相关组件
+│   ├── store/                  # Pinia 状态、实例级浏览器存储隔离
+│   ├── styles/                 # 全局与 Schema 表格样式
+│   ├── types/                  # OpenAPI 3.1 类型与视图模型
+│   ├── utils/                  # Base URL 解析、Schema 解析/示例、导出等纯函数
+│   ├── App.vue / main.ts       # 入口
+│   └── **/*.spec.ts            # Vitest 单元与组件测试
+├── vite.config.ts              # 开发服务器、默认挂载路径与数据接口代理
+├── vite.build.config.mts       # 生产构建：相对 base、关闭 source map
+├── vitest.config.ts
+└── package.json / package-lock.json
 ```
-
-## 分层职责
-
-- **types**：OpenAPI 3.1 类型子集 + 前端视图模型，编译期约束数据形状。
-- **api**：只负责取数，不感知来源（mock / 后端同路径）。
-- **utils**：纯函数，spec → 分组视图模型，便于单测、与 UI 解耦。
-- **store**：封装加载、归一化、搜索、选中态；组件只消费 `computed`。
-- **components**：纯展示，经 store 读写状态。
 
 ## 本地开发
 
+要求 Node.js 22（CI 使用该版本）和 npm。首次安装依赖：
+
 ```bash
-npm install
-npm run dev        # http://localhost:5173/docs/yao-api-plus/
+npm ci
+npm run dev
+# 访问 http://localhost:5173/docs/yao-api-plus/
 ```
 
-未启动后端时，`/docs/yao-api-plus/openapi.json`、`config.json`、`auth.json` 由 `public/*.json` 提供，前端可独立开发预览。
+未启动后端时，文档数据接口由 `public/*.json` 提供，前端可独立开发预览。联调本地后端时，先启动 FastAPI / Flask / Django 应用，再运行：
 
-## 对接后端
+```bash
+# Linux / macOS
+VITE_USE_BACKEND=true npm run dev
 
-启动 FastAPI + yao-api-plus 服务层（默认挂载 `/docs/yao-api-plus`）并设置 `VITE_USE_BACKEND=true` 后，`vite.config.ts` 会把三个数据接口请求转发到后端（默认 `:8000`，同一路径，无需重写）。生产构建产物 `dist/` 使用相对 base，由 yao_api_plus 包挂载到任意 `mount_path`。
+# Windows PowerShell
+$env:VITE_USE_BACKEND = "true"
+npm run dev
+```
 
-内部数据接口地址由 `src/api/openapi.ts` 按当前文档页面 URL 解析（`resolveDocsBase`），与在线调试的业务请求地址（`src/api/request.ts`，使用 OpenAPI servers / Base URL）是两个独立概念，互不影响。
+开发服务器将 `/docs/yao-api-plus/` 下的 `openapi.json`、`config.json`、`auth.json` 代理到后端，默认 `http://localhost:8000`，配置见 `vite.config.ts`。
+
+内部数据接口地址由 `src/api/openapi.ts` 按当前文档页面 URL 解析，与在线调试的业务请求地址（由 OpenAPI `servers`、部署前缀或手动 Base URL 解析）是两套独立规则。
+
+## 生产构建与同步
+
+```bash
+cd frontend
+npm run build:docs
+cd ..
+uv run python scripts/sync_ui_dist.py
+```
+
+生产配置使用相对 `base: './'`，同一份产物可以挂载到任意合法 `mount_path`；`publicDir: false` 确保开发 Mock 不进入发布产物；`sourcemap: false` 确保生产 JS 不生成也不引用 source map。构建结果同步到 `src/yao_api_plus/ui/dist`，该目录随 Python 包分发，安装后无需 Node.js 或前端源码。
+
+`scripts/sync_ui_dist.py` 会校验 `index.html` 的相对资源引用、资源文件存在性，以及不存在 source map 文件或 `sourceMappingURL` 引用。
+
+## 测试
+
+```bash
+npm run typecheck   # vue-tsc --noEmit
+npm test            # vitest run
+```
+
+前端测试覆盖 Base URL 解析、请求安全、Schema 解析、存储隔离、关键组件交互与实际构建产物契约。
 
 ## 脚本
 
 | 命令 | 说明 |
-|---|---|
-| `npm run dev` | 开发服务器 |
-| `npm run build` | 类型检查 + 生产构建 |
+| --- | --- |
+| `npm run dev` | 启动开发服务器 |
+| `npm run build` | 类型检查 + 默认 Vite 构建 |
+| `npm run build:docs` | 构建随 Python 包分发的文档前端（相对 base、关闭 source map） |
 | `npm run typecheck` | 仅类型检查 |
+| `npm test` | 运行 Vitest |
+| `npm run test:watch` | 监听模式运行 Vitest |
 | `npm run preview` | 预览构建产物 |
-
-## 路线图
-
-- **M0（当前）**：分组树、接口列表、只读详情。
-- **M1**：调试区（try-it-out）、全局参数注入、搜索高亮。
-- **M2**：离线导出（Markdown/HTML/Word）、文档密码、自定义文档页。
-- **M3**：yao_api_plus 包挂载产物、多服务聚合、Flask/Django 适配器。

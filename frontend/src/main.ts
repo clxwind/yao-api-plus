@@ -8,10 +8,7 @@ import './styles/main.css'
 // 统一 Schema 表格样式（参数表 / 字段树 / 组合分支共用），全局引入一次
 import './styles/schema-table.css'
 
-// 注：当前为全量引入 Element Plus，开发期最稳。
-// 工程权衡：全量引入会增加包体积，M2 前会迁移到 on-demand 引入
-// （unplugin-vue-components + unplugin-auto-import 的 ElementPlusResolver），
-// 届时移除此处全量注册。
+// 当前全量引入 Element Plus；若后续优先优化包体积，可改为按需注册。
 const app = createApp(App)
 app.use(createPinia())
 app.use(ElementPlus)

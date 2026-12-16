@@ -1,0 +1,16 @@
+# Python package source needed to build and test from the source distribution.
+include CHANGELOG.md
+include THIRD_PARTY_LICENSES.md
+include AGENTS.md
+include run_example.py
+include uv.lock
+include frontend/package.json
+include frontend/package-lock.json
+
+# Python regression tests and the demo application/fixtures they exercise.
+recursive-include tests *.py *.json *.mjs
+recursive-include example *.py
+
+# Development and release helper scripts referenced by the documentation.
+recursive-include scripts *.py
+recursive-include docs *.md

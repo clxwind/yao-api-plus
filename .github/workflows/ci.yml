@@ -28,6 +28,8 @@ jobs:
         run: uv sync --frozen --no-default-groups --group lint
       - name: Lockfile consistency
         run: uv lock --check
+      - name: Version declarations
+        run: uv run --no-sync python scripts/bump_version.py --check
       - name: Run ruff check
         run: uv run --no-sync ruff check .
 

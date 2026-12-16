@@ -1,4 +1,4 @@
-"""部署前缀与业务 Base URL 支撑（Path-02B）。
+"""部署前缀与业务 Base URL 支撑。
 
 - config.json 按当前请求下发 root_path（ASGI root_path / WSGI SCRIPT_NAME / Django script prefix）
   与 openapi_url；不读取客户端自定义头；

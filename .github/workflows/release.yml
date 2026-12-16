@@ -1,52 +1,140 @@
-name: Release to PyPI (disabled by default)
+name: Release to PyPI (manual, Trusted Publishing)
 
-# 说明：yao-api-plus 尚未取得 PyPI 对应名称的发布资格，也未配置 Trusted Publisher。
-# 为避免误发布到原 yao-api 项目：已关闭 push tag 自动触发，仅保留手动 workflow_dispatch，
-# 且需要显式确认。在维护者确认 PyPI 名称归属并配置 yao-api-plus 的 Trusted Publisher 之前，
-# 本工作流不应被触发；即使触发，OIDC 发布也会因 PyPI 侧无对应项目而失败。
+# 发布采用 PyPI Trusted Publishing（OIDC），不使用长期保存的 PyPI API Token：
+# - 仅支持人工 workflow_dispatch，普通 push 或创建 Tag 不会自动发布；
+# - 必须提供一个已存在的 vX.Y.Z Tag，并在启动时确认发布；
+# - confirm_publish 默认 false：仍可安全构建、校验并上传 artifact，但不会运行 Publish Job；
+# - 构建 Job 只读代码、构建并上传产物；只有发布 Job 拥有 id-token: write，
+#   且运行在受保护的 release Environment 中；
+# - 首次使用前需由维护者在 PyPI 配置 Trusted Publisher：
+#   owner=clxwind, repository=yao-api-plus, workflow=release.yml, environment=release。
 on:
-  # push:
-  #   tags: ["v*"]
   workflow_dispatch:
     inputs:
+      tag:
+        description: "待发布的已有 Git Tag（格式 vX.Y.Z）"
+        required: true
+        type: string
       confirm_publish:
-        description: "确认发布到 PyPI（需先完成包名与 Trusted Publisher 配置）"
+        description: "确认发布到 PyPI（需先在 GitHub Environment 中批准）"
         type: boolean
         required: true
         default: false
 
+concurrency:
+  group: release-pypi
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
-  release:
-    name: Build & publish (Trusted Publisher)
+  build:
+    name: Build & verify distributions
     runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write # OIDC 必需
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
       - name: Install Python (.python-version)
         run: uv python install
-      - name: Build frontend (base=/docs/yao-api/)
+      - name: Sync build dependencies (frozen)
+        run: uv sync --frozen --no-default-groups --group build
+      - name: Verify requested release ref is a Tag at HEAD
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: git tag --points-at HEAD | grep -Fx "$RELEASE_TAG"
+      - name: Verify tag matches package and frontend versions
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: uv run --no-sync python scripts/bump_version.py --check --expect "$RELEASE_TAG"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend (relative base, no source maps)
         working-directory: frontend
         run: |
           npm ci
           npm run build:docs
-      - name: Sync build check deps (frozen)
-        run: uv sync --frozen --no-default-groups --group build
-      - name: Sync dist into package
+      - name: Sync frontend into package
         run: uv run --no-sync python scripts/sync_ui_dist.py
+
       - name: Build wheel & sdist
+        run: uv build --out-dir dist
+      - name: Validate package metadata
+        run: uv run --no-sync twine check dist/*.whl dist/*.tar.gz
+      - name: Verify distribution metadata matches tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          uv build
-          uv run --no-sync twine check dist/*.whl dist/*.tar.gz
+          uv run --no-sync python - <<'PY'
+          import os
+          import tarfile
+          import zipfile
+          from email.parser import BytesParser
+          from pathlib import Path
+
+          expected = os.environ["RELEASE_TAG"].removeprefix("v")
+          wheels = sorted(Path("dist").glob("*.whl"))
+          sdists = sorted(Path("dist").glob("*.tar.gz"))
+          if len(wheels) != 1 or len(sdists) != 1:
+              raise SystemExit(f"expected one wheel and one sdist, got {wheels} / {sdists}")
+
+          with zipfile.ZipFile(wheels[0]) as archive:
+              metadata_name = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
+              wheel_meta = BytesParser().parsebytes(archive.read(metadata_name))
+          with tarfile.open(sdists[0]) as archive:
+              pkg_info = next(m for m in archive.getmembers() if m.name.endswith("/PKG-INFO"))
+              sdist_meta = BytesParser().parsebytes(archive.extractfile(pkg_info).read())
+
+          wheel_version = wheel_meta["Version"]
+          sdist_version = sdist_meta["Version"]
+          if {wheel_version, sdist_version} != {expected}:
+              raise SystemExit(
+                  f"artifact versions do not match tag {expected}: "
+                  f"wheel={wheel_version}, sdist={sdist_version}"
+              )
+          print(f"distribution metadata matches {expected}: {wheels[0].name}, {sdists[0].name}")
+          PY
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    if: ${{ inputs.confirm_publish == true }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - name: Check distribution count
+        run: |
+          test "$(find dist -maxdepth 1 -name '*.whl' | wc -l)" -eq 1
+          test "$(find dist -maxdepth 1 -name '*.tar.gz' | wc -l)" -eq 1
       - name: Publish via Trusted Publisher (OIDC)
-        if: ${{ inputs.confirm_publish == true }}
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist

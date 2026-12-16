@@ -1,4 +1,4 @@
-"""YaoAPI 宿主应用类型校验（Path-02C-Final）。
+"""YaoAPI 宿主应用类型校验。
 
 Python API 与 CLI 共用同一校验逻辑：只接受 FastAPI 及其子类；不支持的宿主
 在注册路由或修改应用之前报错。

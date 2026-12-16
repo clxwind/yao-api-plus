@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 文档实例标识与浏览器存储命名空间（Path-02A）：
+ * 文档实例标识与浏览器存储命名空间：
  * 同源下不同挂载路径 / 部署路径的文档实例，登录凭证、全局参数与界面偏好互不串扰。
  */
 import { beforeEach, describe, expect, it } from 'vitest'

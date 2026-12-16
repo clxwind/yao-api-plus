@@ -1,4 +1,4 @@
-"""请求安全补充（Path-02B-Fix）。
+"""请求安全补充。
 
 - allowed_connect_origins：仅接受明确的 http(s) Origin，去重规范化后加入文档页 CSP connect-src，
   三端适配器与 CLI 一致；默认同源不放宽；非法值明确报错；
