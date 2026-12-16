@@ -18,7 +18,7 @@ import { useGlobalParamsStore } from './globalParams'
 // 状态层：封装文档加载、规格归一化、搜索与 Tab 工作区。
 // 视图组件只消费 computed，不感知数据来源（mock / 后端）。
 // 文档登录由后端 HTTP Basic 负责；前端管理 Basic 凭证（会话级），并提供
-// 登录页编排：启动时先查 /yao-api/auth.json，需要登录则展示登录页，否则直接进首页。
+// 登录页编排：启动时先查当前实例的 auth.json，需要登录则展示登录页，否则直接进首页。
 
 export const HOME_TAB_ID = '__home__'
 export const GLOBAL_PARAMS_TAB_ID = '__global_params__'

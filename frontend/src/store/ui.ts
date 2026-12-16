@@ -1,8 +1,10 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { readLocal, writeLocal } from './instanceStorage'
 
 // UI 偏好状态层：主题皮肤 + 左侧树收起态。与文档数据状态（doc store）解耦。
-// 通过 CSS 变量（data-theme）与 html.dark 类驱动换肤，并持久化到 localStorage。
+// 通过 CSS 变量（data-theme）与 html.dark 类驱动换肤，并按文档实例持久化到 localStorage
+// （store/instanceStorage.ts）：同源下不同文档实例的界面偏好互不干扰。
 
 export type ThemeKey = 'blue' | 'green' | 'rose' | 'dark'
 
@@ -20,8 +22,8 @@ export const THEMES: ThemeMeta[] = [
   { key: 'dark', label: '暗色', color: '#141414', dark: true }
 ]
 
-const THEME_KEY = 'yao-api-ui-theme'
-const SIDEBAR_KEY = 'yao-api-ui-sidebar-collapsed'
+const THEME_KEY = 'ui-theme'
+const SIDEBAR_KEY = 'ui-sidebar-collapsed'
 
 let transitionTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -41,25 +43,25 @@ function applyTheme(theme: ThemeKey): void {
 }
 
 function loadTheme(): ThemeKey {
-  const stored = localStorage.getItem(THEME_KEY)
+  const stored = readLocal(THEME_KEY)
   if (stored && THEMES.some((t) => t.key === stored)) return stored as ThemeKey
   return 'blue'
 }
 
 export const useUiStore = defineStore('ui', () => {
   const theme = ref<ThemeKey>(loadTheme())
-  const sidebarCollapsed = ref<boolean>(localStorage.getItem(SIDEBAR_KEY) === '1')
+  const sidebarCollapsed = ref<boolean>(readLocal(SIDEBAR_KEY) === '1')
 
   // 初始化即应用一次，避免首屏闪烁
   applyTheme(theme.value)
 
   watch(theme, (t) => {
     applyTheme(t)
-    localStorage.setItem(THEME_KEY, t)
+    writeLocal(THEME_KEY, t)
   })
 
   watch(sidebarCollapsed, (c) => {
-    localStorage.setItem(SIDEBAR_KEY, c ? '1' : '0')
+    writeLocal(SIDEBAR_KEY, c ? '1' : '0')
   })
 
   function setTheme(t: ThemeKey): void {

@@ -62,7 +62,7 @@ function onDelete(row: GlobalParam): void {
       type="info"
       :closable="false"
       title="全局参数说明"
-      description="在此添加全局参数后，所有接口的「调试」标签页会在发送时自动合并该参数（接口局部填写的值优先）。支持 header 与 query 两种方式。参数明文保存在当前浏览器的 localStorage 中（跨会话保留），请勿在共用设备上保存真实长期凭证。"
+      description="在此添加全局参数后，所有接口的「调试」标签页会在发送时自动合并该参数（接口局部填写的值优先）。支持 header 与 query 两种方式。参数明文保存在当前浏览器的 localStorage 中（按文档实例隔离，跨会话保留），请勿在共用设备上保存真实长期凭证。"
       class="gp-alert"
     />
 

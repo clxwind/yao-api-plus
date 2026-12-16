@@ -58,7 +58,8 @@ describe('路径契约（统一挂载路径 /docs/yao-api-plus）', () => {
 
   it('前端内部数据接口按文档页面 URL 解析，不硬编码 /yao-api/ 或 /docs/yao-api', () => {
     const api = read('frontend/src/api/openapi.ts')
-    expect(api).toContain('export function resolveDocsBase(')
+    expect(api).toMatch(/export \{ resolveDocsBase \} from '\.\/docsBase'/)
+    expect(read('frontend/src/api/docsBase.ts')).toContain('export function resolveDocsBase(')
     expect(api).not.toMatch(/['"]\/yao-api\//)
     expect(api).not.toMatch(/\/docs\/yao-api(?!-plus)/)
     // 在线调试的业务请求层与文档挂载路径无关（使用 Base URL / servers）

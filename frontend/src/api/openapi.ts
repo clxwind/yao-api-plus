@@ -1,39 +1,28 @@
 import axios from 'axios'
 import type { OpenAPISpec, DocConfig } from '@/types/openapi'
+import { resolveDocsBase } from './docsBase'
+import { instanceId, readSession, writeSession } from '@/store/instanceStorage'
 
 // 数据访问层：只负责从 yao-api-plus 服务层取数据，不关心视图。
 // 内部数据接口（openapi.json / config.json / auth.json）与文档页面位于同一挂载路径下
-// （默认 /docs/yao-api-plus，也可自定义），因此按**当前文档页面的 URL** 解析接口地址，
-// 不再硬编码任何路径：同一份构建产物可挂载到任意 mount_path。
+// （默认 /docs/yao-api-plus，也可自定义），因此按**当前文档页面的 URL** 解析接口地址
+// （见 docsBase.ts），不再硬编码任何路径：同一份构建产物可挂载到任意 mount_path。
 //
 // 注意区分两类请求：
 // - 文档内部请求（本文件）：始终相对于文档页面目录；
-// - 在线调试的业务请求（api/request.ts）：使用 OpenAPI servers / Base URL，与文档挂载路径无关。
+// - 在线调试的业务请求（api/request.ts）：使用 OpenAPI servers / Base URL，与文档挂载路径无关，
+//   不携带这里的文档登录凭证。
 //
 // 文档登录走后端 HTTP Basic：前端在登录页收集用户名/密码，构造 Basic 凭证后
-// 注入到后续同源请求的 Authorization 头。凭证保存在会话级 sessionStorage，
-// 刷新页面不丢失，关闭标签页即清除。
+// 注入到**当前文档实例**的内部数据请求。凭证保存在会话级 sessionStorage，键按文档实例
+// 命名空间隔离（store/instanceStorage.ts）：同源下不同挂载路径 / 部署路径的实例互不读取
+// 对方的凭证；刷新页面不丢失，关闭标签页即清除。
 
-/**
- * 解析文档页面所在目录（以 / 结尾），作为内部数据接口的基址。
- *
- * 后端对无末尾斜杠的页面访问会重定向到带斜杠地址，因此页面 URL 始终是目录形式；
- * 这里再做一次兜底：若 pathname 不以 / 结尾，则把最后一段视为目录并补齐斜杠。
- * 查询参数与片段不参与解析（页面带 ?query 或 #hash 时接口地址不受影响）。
- */
-export function resolveDocsBase(pageUrl: string): string {
-  const u = new URL(pageUrl)
-  const pathname = u.pathname.endsWith('/') ? u.pathname : `${u.pathname}/`
-  return `${u.origin}${pathname}`
-}
+export { resolveDocsBase } from './docsBase'
 
-/** 内部数据接口地址：按当前文档页面 URL 解析（非浏览器环境回退为相对路径） */
-function dataUrl(file: 'openapi.json' | 'config.json' | 'auth.json'): string {
-  if (typeof location === 'undefined') return `./${file}`
-  return new URL(file, resolveDocsBase(location.href)).toString()
-}
-
-let authToken: string | null = null
+const AUTH_KEY = 'auth'
+// 内存缓存按实例标识区分：页面在实例间切换（正常情况下伴随整页重新加载）时不会沿用其他实例的凭证
+let authCache: { instance: string; token: string | null } | null = null
 
 export interface AuthInfo {
   required: boolean
@@ -41,20 +30,20 @@ export interface AuthInfo {
 }
 
 export function setAuthToken(token: string | null): void {
-  authToken = token
-  if (token) sessionStorage.setItem('yao-api-auth', token)
-  else sessionStorage.removeItem('yao-api-auth')
+  authCache = { instance: instanceId(), token }
+  writeSession(AUTH_KEY, token)
 }
 
 export function getAuthToken(): string | null {
-  if (authToken) return authToken
-  authToken = sessionStorage.getItem('yao-api-auth')
-  return authToken
+  if (authCache && authCache.instance === instanceId()) return authCache.token
+  const token = readSession(AUTH_KEY)
+  authCache = { instance: instanceId(), token }
+  return token
 }
 
 export function clearAuthToken(): void {
-  authToken = null
-  sessionStorage.removeItem('yao-api-auth')
+  authCache = { instance: instanceId(), token: null }
+  writeSession(AUTH_KEY, null)
 }
 
 /** 由用户名 + 密码构造 Basic 凭证头值（Unicode 安全 base64）。 */
@@ -73,6 +62,13 @@ export function isRateLimited(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 429
 }
 
+/** 内部数据接口地址：按当前文档页面 URL 解析（非浏览器环境回退为相对路径） */
+function dataUrl(file: 'openapi.json' | 'config.json' | 'auth.json'): string {
+  if (typeof location === 'undefined') return `./${file}`
+  return new URL(file, resolveDocsBase(location.href)).toString()
+}
+
+/** 仅用于当前实例的内部数据请求（openapi.json / config.json），不会附加到在线调试的业务请求 */
 function headers(): Record<string, string> {
   const h: Record<string, string> = { Accept: 'application/json' }
   const t = getAuthToken()

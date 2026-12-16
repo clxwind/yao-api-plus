@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { readLocal, writeLocal } from './instanceStorage'
 
 export type GlobalParamType = 'header' | 'query'
 
@@ -10,20 +11,21 @@ export interface GlobalParam {
   type: GlobalParamType
 }
 
-const STORAGE_KEY = 'yao-api-global-params'
+// 按文档实例命名空间存储（store/instanceStorage.ts），同源下不同实例的全局参数互不干扰
+const STORAGE_KEY = 'global-params'
 
 function genId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 // 全局参数管理：用户在「文档管理 → 全局参数设置」中维护，
-// 持久化到 localStorage，所有 Try-It-Out 请求自动合并。
+// 按文档实例持久化到 localStorage，所有 Try-It-Out 请求自动合并（仅用于当前实例的业务请求）。
 export const useGlobalParamsStore = defineStore('globalParams', () => {
   const params = ref<GlobalParam[]>([])
 
   function load(): void {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY)
+      const raw = readLocal(STORAGE_KEY)
       params.value = raw ? (JSON.parse(raw) as GlobalParam[]) : []
     } catch {
       params.value = []
@@ -31,7 +33,7 @@ export const useGlobalParamsStore = defineStore('globalParams', () => {
   }
 
   function save(): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(params.value))
+    writeLocal(STORAGE_KEY, JSON.stringify(params.value))
   }
 
   function add(p: Omit<GlobalParam, 'id'>): void {

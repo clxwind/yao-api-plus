@@ -10,6 +10,7 @@ import ElementPlus from 'element-plus'
 import TryItOut from './TryItOut.vue'
 import { sendRequest } from '@/api/request'
 import type { TryRequestInput } from '@/api/request'
+import { setAuthToken } from '@/api/openapi'
 import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import type { Endpoint, OpenAPISpec } from '@/types/openapi'
@@ -237,6 +238,26 @@ describe('TryItOut · 浏览器与跨域提示', () => {
     await base.setValue(`${window.location.origin}`)
     await wrapper.vm.$nextTick()
     expect(wrapper.find('.el-alert--info').exists()).toBe(false)
+  })
+})
+
+describe('TryItOut · 文档登录凭证与业务请求凭证分离', () => {
+  it('已登录实例的文档 Basic 凭证不会附加到业务请求；只有用户配置的全局 Header 才会随业务请求发送', async () => {
+    // 模拟当前实例已完成文档登录（凭证位于实例命名空间的 sessionStorage）
+    setAuthToken('Basic ' + btoa('admin:doc-password'))
+    const { wrapper, gp } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().headers).not.toHaveProperty('Authorization')
+    expect(JSON.stringify(lastInput())).not.toContain('doc-password')
+
+    // 用户在「全局参数设置」中配置的业务 Authorization：按用户配置原样发送，而非文档登录凭证
+    gp.add({ name: 'Authorization', value: 'Bearer user-global-token', type: 'header' })
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
+    expect(lastInput().headers['Authorization']).toBe('Bearer user-global-token')
+    expect(JSON.stringify(lastInput())).not.toContain('doc-password')
   })
 })
 

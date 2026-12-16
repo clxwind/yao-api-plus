@@ -93,7 +93,7 @@ npm run build:docs   # 仅在自定义前端时才需要（相对 base ./，产�
 - 挂载前检测宿主应用中与 `mount_path` 冲突的已有路由（位于其下，或会吞掉它的父级子应用挂载），冲突时明确报错而非静默覆盖。
 - OpenAPI 文档只精确剔除文档工具自身注册的三个内部数据接口（FastAPI 下它们本身以 `include_in_schema=False` 注册），不按前缀过滤：业务接口即使位于挂载路径之下或旧前缀 `/yao-api/` 下也不会被删除。若业务路由在 `YaoAPI(...)` 之后才注册且位于挂载路径之下，它会被文档静态挂载覆盖而无法访问，日志会给出警告（Flask / Django 的匹配规则不受此影响或取决于 URL 配置顺序）。
 - 宿主应用自身的 `/docs`、`/redoc`、`/openapi.json` 等原生文档路由不受影响；`openapi_url` 参数仅用于指明宿主 OpenAPI 文档地址。
-- 与原版 yao-api 的默认路由不再冲突（原版占用 `/yao-api/*`）；多实例同进程共存的认证与存储隔离留待后续版本验证。
+- 与原版 yao-api 的默认路由不再冲突（原版占用 `/yao-api/*`）；浏览器存储按文档实例隔离（键前缀 `yao-api-plus:`，见「安全说明」），与原版 yao-api 的存储键互不干扰。
 
 ## 用法（FastAPI）
 
@@ -332,7 +332,9 @@ server {
 - **宿主应用原生文档不受保护**：yao-api-plus 的密码只保护挂载路径下的数据接口与文档页，宿主 FastAPI 自带的 `/openapi.json`、`/docs`、`/redoc` 仍然公开。生产环境请关闭原生文档：`FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`。
 - **访问限制**：文档密码是「防误访问」级别的轻量保护，不是强认证；请结合网关鉴权 / IP 白名单 / 内网部署。
 - **演示账号**：`example/` 演示应用内置 `admin / yao123`，仅供本地验收，**不要用演示应用对外提供服务**。
-- **全局参数存储**：调试区的全局 Header / Query 明文保存在浏览器 `localStorage`（跨会话保留），请勿在共用设备上保存真实长期凭证；文档登录凭证保存在 `sessionStorage`（关闭标签页即清除）。
+- **浏览器存储按文档实例隔离**：调试区的全局 Header / Query 明文保存在浏览器 `localStorage`（跨会话保留），请勿在共用设备上保存真实长期凭证；文档登录凭证保存在 `sessionStorage`（关闭标签页即清除）。两者均以文档页面地址（协议 + 主机 + 完整部署路径，忽略 query / hash）作为实例标识，键格式为 `yao-api-plus:{实例标识}:{数据键}`：同源下不同挂载路径 / 反向代理路径的文档实例互不读取对方的凭证与全局参数；登出只清除当前实例的凭证。界面偏好（主题、侧栏折叠）同样按实例保存。
+- **文档凭证仅用于当前实例的内部数据请求**：登录凭证只会附加到当前实例的 `openapi.json` / `config.json` 请求，不会附加到在线调试的业务 API 请求，也不会发送给其他文档实例；业务请求的 `Authorization` 等头完全由用户在「全局参数设置」或接口参数中配置。未启用文档密码的实例不会发送任何文档认证信息。
+- **升级说明**：旧版本使用的无实例归属存储键（`yao-api-auth`、`yao-api-global-params`、`yao-api-ui-theme` 等）不会被读取、迁移或删除；升级后需重新登录并重新配置全局参数。
 - **跨域发送**：调试区可自由修改 Base URL，全局认证 Header 会随请求发送到目标域；目标与文档站点不同源时界面会提示，请确认目标可信。
 - **浏览器 Cookie 限制**：脚本无法通过 XHR/fetch 设置 `Cookie` 请求头，调试区的 Cookie 参数在浏览器中**不会被发送**（界面已提示）；需要验证 Cookie 请在文档站点域下设置真实 Cookie 或使用 API 调试工具 / 后端代理。
 - **X-Forwarded-For**：限速以直连客户端 IP 计数，反向代理场景需在宿主应用正确配置可信代理，否则所有请求可能被归为同一 IP。
@@ -344,7 +346,7 @@ server {
 - `prefixItems` 元组仅展示首元素；`not` / `if-then-else` / `contains` 仅提示查看 Open 原始定义。
 - 调试区无法区分「未填写」与「主动发送空字符串」；不支持「本次禁用全局 Header」；数组型 Query 参数为单输入框。
 - Script 代码生成（cURL / Python / JS）未注入参数与全局 Header；离线导出（Markdown / Word）尚未迁移到统一 Schema 解析层。
-- 同一浏览器源下挂载多个文档实例时，登录凭证（sessionStorage）与全局参数（localStorage）按源共享而非按实例隔离，可能出现凭证串用；多实例隔离、复杂反向代理前缀（`root_path` / `SCRIPT_NAME`）场景将在后续版本验证，详见 `docs/mount-path-research.md`。
+- 实例级存储隔离只是命名空间隔离，**不是**同源页面之间的安全沙箱：同一源下的任何页面仍可读取整个 `localStorage` / `sessionStorage`（含其他实例的凭证与全局参数）；未新增凭证加密。反向代理前缀（`root_path` / `SCRIPT_NAME`）场景与原版 yao-api 同进程共存尚未完整验证，详见 `docs/mount-path-research.md`。
 - 开发工具链（vite 5 / vitest 2 / happy-dom 15 / vue-tsc 2）存在需跨大版本升级才能修复的 npm 安全公告，仅影响开发期，不进入发布产物。
 
 完整的 Schema 特性支持矩阵见 [docs/schema-feature-matrix.md](docs/schema-feature-matrix.md)。
