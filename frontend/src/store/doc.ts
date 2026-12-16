@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { OpenAPISpec, DocConfig, TagGroup, Endpoint, CustomDoc } from '@/types/openapi'
 import {
   fetchOpenApi,
@@ -44,7 +44,8 @@ export const useDocStore = defineStore('doc', () => {
   const authError = ref<string | null>(null) // 登录失败提示
   const authBusy = ref(false) // 登录请求进行中
 
-  // 展开态：记录哪些分组当前处于展开（接口可见）。默认加载后全展开。
+  // 展开态：记录哪些分组当前处于展开（接口可见）。默认加载后全部折叠，
+  // 由用户按需展开；搜索时强制全展开（见 isExpanded / GroupTree）。
   const expandedTags = ref<Set<string>>(new Set())
   const search = ref('')
 
@@ -65,7 +66,8 @@ export const useDocStore = defineStore('doc', () => {
       useGlobalParamsStore().seedDefaults(
         (c.global_headers ?? []).map((h) => ({ name: h.name, value: h.example ?? '' }))
       )
-      expandedTags.value = new Set(groups.value.map((g) => g.name))
+      // 首次打开 / 文档重载：分组默认全部收起（包括「文档管理」，见 GroupTree）
+      expandedTags.value = new Set()
       openTabs.value = []
       specialTabs.value = []
       activeTabId.value = HOME_TAB_ID
@@ -172,6 +174,20 @@ export const useDocStore = defineStore('doc', () => {
   })
 
   const title = computed(() => config.value.title ?? spec.value?.info.title ?? 'API 文档')
+
+  // 浏览器标签页标题：优先使用当前业务系统的文档标题（config.title → OpenAPI info.title），
+  // 便于同时打开多个项目的文档时区分；尚无有效标题（未加载、登录页、未配置或为空白）时
+  // 回退为 index.html 的默认标题「yao-api-plus 文档」。沿用现有标题配置，不新增参数。
+  const FALLBACK_DOCUMENT_TITLE = 'yao-api-plus 文档'
+  const documentTitle = computed(() => {
+    const isValid = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
+    // 空白的 title 视为未配置，继续尝试 OpenAPI info.title
+    const raw = isValid(config.value.title) ? config.value.title : spec.value?.info?.title
+    return isValid(raw) ? raw.trim() : FALLBACK_DOCUMENT_TITLE
+  })
+  if (typeof document !== 'undefined') {
+    watch(documentTitle, (t) => void (document.title = t), { immediate: true })
+  }
 
   const allEndpoints = computed<Endpoint[]>(() =>
     groups.value.flatMap((g) => g.endpoints)
@@ -329,6 +345,7 @@ export const useDocStore = defineStore('doc', () => {
     activeTabId,
     search,
     title,
+    documentTitle,
     isHomeActive,
     isGlobalParamsActive,
     isSearching,

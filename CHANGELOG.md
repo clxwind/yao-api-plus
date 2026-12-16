@@ -1,59 +1,72 @@
-# Changelog — yao-api-plus
+# 更新日志
 
-本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。yao-api-plus 建立独立的版本体系，首个版本为 **0.2.0**。原 yao-api 的历史版本与 `v0.1.0` Tag 保留不变，以避免版本混淆。
+本文件记录 yao-api-plus 各版本的功能新增、体验优化与问题修复，遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-> **项目来源与归属**：yao-api-plus 基于开源项目 **yao-api**（MIT，Copyright (c) 2026 yao-api authors）的 `0.1.2` 版本演进而来。
-> 本文件上方各节记录 yao-api-plus 的变更（由 yao-api-plus 维护者完成）；文末「原项目 yao-api 历史记录」保留原项目的变更记录，其贡献归属于原作者，不作为 yao-api-plus 的原创内容。
-> 原 yao-api `0.1.1` 的变更未在本仓库记录。
+yao-api-plus 基于 MIT 协议开源项目 **yao-api 0.1.2** 二次开发，独立版本从 0.2.0 开始。保留原项目版权声明及历史更新记录。
 
-## [0.2.0] - 2026-12-15 首个独立版本（内部使用，未发布到 PyPI）
+## [0.2.1] - 2026-12-16
 
-yao-api-plus 的首个独立版本：完成项目独立化（Python 包 `yao_api_plus`、CLI `yao-api-plus-serve`、发行名 `yao-api-plus`），
-并在原 yao-api 0.1.2 基础上完成以下增强与修复。前后端契约路径（`/docs/yao-api/`、`/yao-api/*.json`、`x-yao-api-order`）保持不变。
+### 新增
 
-### 项目独立化
+- **品牌图标**：新增蓝白配色的 yAo 站点图标，不影响业务系统自身的图标。
+- **浏览器标签页标题**：跟随当前业务系统的文档标题，便于区分多个项目。
 
-- Python 包目录 `yao_api` → `yao_api_plus`，CLI `yao-api-serve` → `yao-api-plus-serve`；不保留旧导入路径与旧命令的兼容别名。
-- 发行包名 `yao-api-plus`，首个独立版本为 `0.2.0`；内置前端随包打入 `yao_api_plus/ui/dist`。
-- 保留 MIT 协议与原项目完整版权声明；README 说明项目来源与迁移方式；PyPI 自动发布保持禁用，本地发布脚本默认仅预演（上传需显式 `--yes`）。
+### 优化
+
+- 左侧接口分组与文档管理默认折叠，切换接口时保留展开状态，搜索时自动展开匹配分组。
+- 接口调试默认发送真实请求，保留模拟模式及各接口独立的调试状态。
+- 请求体编辑器默认高度由 205px 增至 305px，支持拖拽调整。
+- 精简演示应用文档，统一展示项目更新日志。
+
+## [0.2.0] - 2026-12-15
+
+yao-api-plus 首个独立版本，在原 yao-api 基础上全面增强文档展示、接口调试及交互体验。
 
 ### 文档展示
 
-- **请求参数按来源分组**：Path / Query / Header / Cookie / 请求体分表展示，统一六列（参数名称 · 数据类型 · 必填 · 可空 · 默认值 · 参数说明），PathItem 与 Operation 两级参数按 `name + in` 合并并标记覆盖。
-- **DTO 字段树**（`SchemaFieldTable`）：多层嵌套、对象数组（省略 `[item]` 中间层）、多维 DTO 数组、字典、递归 / 相互引用（成环处标记并截断）、`$ref` 多层解析、无法解析引用明确标记；`readOnly` / `writeOnly` 按请求 / 响应上下文提示。
-- **组合 Schema**：简单可空联合显示为 `string | null`；`anyOf` / `oneOf` / `allOf` 保留分支并以完整行展示分支自身的描述 / 默认值 / 枚举 / 约束；`oneOf + discriminator` 显示判别字段与 mapping。
-- **约束可读化**：`minItems: 1` → `至少 1 项`、`minimum/maximum` → `≥ / ≤`（合并为范围）、3.0 布尔与 3.1 数值排他边界 → `> / <`、`uniqueItems` → `元素不可重复`、`additionalProperties: false` → `不允许额外属性`；原始关键字悬停可查。
-- **请求体 / 响应体**：区分 RequestBody 对象引用与 content Schema 引用，多 Content-Type 切换，响应状态码表可切换且各状态码独立 Schema，响应 Header 展示，204 / 无 Schema 明确提示。
-- **示例展示**：OpenAPI 显式 `example(s)` 优先并标「OpenAPI 声明」，否则自动生成并标「自动生成 · 未校验」，无法生成时提示原因；`null` / `false` / `0` / `""` / `[]` / `{}` 示例不被误判；零依赖 JSON 语法高亮（文本节点渲染，无 `innerHTML`），复制原始文本。
-- **OpenAPI 保真**：后端 `normalize_openapi` 不再折叠 3.1 `type` 数组或删除 3.0 `nullable`，仅剔除内部路由；前端解析层按 3.0 / 3.1 版本语义处理可空性与 `$ref` 同级字段。
+- **参数展示**：按 Path、Query、Header、Cookie 及请求体分组，统一字段表格样式。
+- **DTO 字段树**：支持多层嵌套、对象数组、多维数组、字典、递归引用及多层 `$ref` 解析。
+- **组合 Schema**：支持可空联合类型、`anyOf`、`oneOf`、`allOf` 及判别字段展示。
+- **字段约束**：以易读形式展示长度、范围、数量等限制。
+- **请求与响应**：支持多 Content-Type、响应状态码切换及响应 Header 展示。
+- **数据示例**：支持声明示例、自动生成示例、JSON 语法高亮及一键复制。
+- **OpenAPI 保真**：保留 OpenAPI 3.0 / 3.1 原始 Schema 语义，不再改写字段类型。
 
-### 调试（TryItOut）
+### 接口调试
 
-- 非 JSON 请求体参数（Path / Query / Header / Cookie / 表单字段 / 文件）**默认留空**；OpenAPI `default` / `example` / 枚举 / 约束仅作为 placeholder 与辅助说明。
-- 布尔 / 枚举参数使用可清空下拉，具备真正的「未填写」状态；JSON 请求体保留自动生成示例，text / xml 等文本请求体留空。
-- 全局 Header / Query 独立存储、发送时动态合并（大小写不敏感）：局部留空继承、局部非空覆盖、清空恢复继承、全局变更即时生效、无重复认证头；敏感全局 Header 不回显凭证值。
-- 必填 Path 参数未填写时阻止发送并提示；其他必填参数仅提示不阻止；`0` / `false` 等有效值正常发送；未填写项不发送；URL 预览与实际发送一致。
-- 请求序列号 + `AbortController`：切换接口不串扰响应，慢请求可取消，各接口标签页独立保留调试状态。
-- 新增 Cookie 标签页并明确提示浏览器限制（脚本无法设置 `Cookie` 请求头）；Base URL 指向其他域时显示跨域凭证提示。
+- 非 JSON 参数默认留空，默认值与示例仅作为输入提示。
+- 支持全局 Header / Query 参数与接口局部参数合并及覆盖，其中 Header 名称不区分大小写。
+- 完善必填路径参数校验及空值处理，正确发送 `0`、`false` 等有效值。
+- 各接口独立保留调试状态，支持请求取消，避免异步响应串扰。
+- 新增 Cookie 参数展示、浏览器限制说明及跨域凭证风险提示。
 
-### 交互与布局
+### 交互体验
 
-- 顶部接口标签栏自动滚动到当前标签、滚轮横向滚动、手动滚动不被拉回。
-- 左侧接口树与右侧内容区独立滚动，切换标签页记忆滚动位置；点击分组标题或箭头均可展开 / 收起。
-- 演示应用：企业管理系统业务分组（含 `PageData` 分页、`DepartmentNode` 递归树、204、显式示例）+ 12 个「测试 · xxx」Schema 特性分组（约 100 个接口）+ 受控请求回显接口（敏感 Header 掩码）+「Schema 功能验收指南」。
+- 支持多标签页独立状态与滚动位置记忆。
+- 顶部标签栏支持自动定位及鼠标滚轮横向滚动。
+- 左侧接口树与右侧内容区域独立滚动。
+- 优化接口分组展开、折叠及导航交互。
+- 扩充演示应用及 OpenAPI Schema 特性示例。
 
-### 工程与质量
+### 安全与修复
 
-- Python 侧迁移至 **uv**：`.python-version`（3.12）、`uv.lock`、`[dependency-groups]`（test / lint / build / demo）；保留 `requires-python >= 3.9`；CI 使用 `--frozen` + `uv lock --check`。
-- Ruff 全仓库通过（移除遗留的 `.deps` 注入与未定义名称，未添加忽略规则）；CI 纳入前端 `typecheck` + `vitest`。
-- 前端测试体系：vitest + @vue/test-utils + happy-dom，**164 用例**（解析层 110 / 字段树 19 / 调试 13 / 示例 10 / 请求合并 9 / 元数据安全 3）；Python 测试 25 + 冒烟 11。
-- 构建产物治理：生产构建不复制开发 Mock（`publicDir: false`），`emptyOutDir` 自动清理历史 hash 文件，`sync_ui_dist.py` 增加 `index.html` 与资源引用完整性校验。
-- 安全修复：限速改为先判封禁再校验（三端一致）；Django 静态视图目录穿越校验；数据接口 `Cache-Control: no-store`（Flask / Django 补齐）；`HomeView` 元数据链接仅放行 http(s)/mailto；导出 HTML / 打印 PDF 禁用原始 HTML 并转义标题；登录 429 友好提示；npm 生产依赖安全公告清零（axios / follow-redirects / markdown-it / nanoid / source-map-js / vue 补丁版本）。
-- Docker 镜像改用 uv 多阶段构建，不含开发依赖；PyPI 自动发布保持禁用（手动确认）。
+- 优化登录失败限速及异常提示。
+- 修复 Django 静态资源目录穿越问题。
+- 禁止缓存受保护的数据接口。
+- 加强外部链接、HTML 渲染及文档导出的安全处理。
+- 修复已检测到的前端生产依赖安全问题。
+
+### 工程与兼容性
+
+- 独立发行包 `yao-api-plus`、Python 模块 `yao_api_plus` 及命令行 `yao-api-plus-serve`。
+- 使用 uv 管理 Python 依赖，CI 覆盖 Python 3.9–3.13。
+- 完善自动化测试、前端构建及软件包发布流程。
+- 保持原有默认文档路径、数据接口路径及排序扩展字段。
+- 不再提供旧包名及命令行兼容别名，迁移方式见 README。
 
 ### 已知限制
 
-见 README「已知功能限制」与 `docs/schema-feature-matrix.md`。
+参见 README 中的已知功能限制及 `docs/schema-feature-matrix.md`。
 
 ---
 

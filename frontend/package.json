@@ -1,6 +1,6 @@
 {
   "name": "yao-api-plus-frontend",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "yao-api-plus 自研 API 文档前端 (Vue 3 + Vite + TypeScript + Element Plus)",

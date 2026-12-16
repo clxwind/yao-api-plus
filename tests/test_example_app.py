@@ -40,7 +40,32 @@ def test_demo_app_serves_builtin_assets_referenced_by_index():
         resp = client.get(ref)
         assert resp.status_code == 200, ref
         ct = resp.headers["content-type"].split(";")[0]
-        assert ct in ("text/javascript", "application/javascript", "text/css"), (ref, ct)
+        allowed = {
+            ".js": ("text/javascript", "application/javascript"),
+            ".css": ("text/css",),
+            ".svg": ("image/svg+xml",),
+        }
+        ext = "." + ref.rsplit(".", 1)[-1].lower()
+        assert ext in allowed, f"未知的资源类型：{ref}"
+        assert ct in allowed[ext], (ref, ct)
+
+
+def test_demo_app_serves_favicon_under_mount_path_only():
+    """站点图标：随 base 打包在挂载路径下，由 YaoAPI 静态服务提供；
+    不注册 /favicon.ico 等根路径，避免覆盖业务应用自身的 favicon。"""
+    client = TestClient(demo.app)
+    index = (DIST / "index.html").read_text(encoding="utf-8")
+    m = re.search(r'<link[^>]*rel="icon"[^>]*type="image/svg\+xml"[^>]*href="(/docs/yao-api/[^"]+\.svg)"', index)
+    assert m, "内置 index.html 未声明 SVG 站点图标"
+    resp = client.get(m.group(1))
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("image/svg+xml")
+    body = resp.text
+    assert "<svg" in body and "#1677ff" in body
+    # 图标不属于业务应用的根路径：/favicon.ico 不由 yao-api-plus 提供
+    assert client.get("/favicon.ico").status_code == 404
+    paths = {getattr(r, "path", "") for r in demo.app.routes}
+    assert not any(p in ("/favicon.ico", "/favicon.svg") for p in paths)
 
 
 def test_demo_app_data_endpoints_and_no_plus_routes():

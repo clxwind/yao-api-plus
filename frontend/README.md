@@ -10,6 +10,7 @@ frontend/
 │   ├── openapi.json       #   示例 OpenAPI 3.1
 │   └── config.json        #   文档配置（title / group_order / global_headers）
 ├── src/
+│   ├── assets/favicon.svg  # 站点图标（index.html <link rel="icon"> 引用；生产构建随 base 打包到 assets/）
 │   ├── types/openapi.ts   # OpenAPI 3.1 类型 + 视图模型（单一事实来源）
 │   ├── api/openapi.ts     # 数据访问层：拉取 spec / config
 │   ├── utils/             # 纯函数：spec 归一化、schema 展示

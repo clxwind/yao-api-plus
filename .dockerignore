@@ -28,4 +28,3 @@ tests/
 .vscode/
 Dockerfile
 .dockerignore
-CHANGELOG.md

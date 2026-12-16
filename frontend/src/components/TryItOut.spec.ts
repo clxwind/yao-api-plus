@@ -61,10 +61,15 @@ async function toReal(wrapper: TryWrapper) {
   await formItem(wrapper, 'resource_id').find('input').setValue('1')
 }
 
-/** 仅关闭模拟响应（默认开启模拟时不会调用 sendRequest） */
+/** 显式确保为真实请求模式（当前默认即为真实请求；保留 helper 以便用例自述意图） */
 async function setReal(wrapper: TryWrapper) {
   wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', false)
   await wrapper.vm.$nextTick()
+}
+
+/** 读取模拟开关当前状态（true = 模拟响应） */
+function mockOn(wrapper: TryWrapper): boolean {
+  return wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue') as boolean
 }
 
 beforeEach(() => {
@@ -165,6 +170,50 @@ describe('TryItOut · 发送规则', () => {
     await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
     // X-Trace / session 为可选；payload 由 body 提供 → 不应有 warning
     expect(wrapper.find('.el-alert--warning').exists()).toBe(false)
+  })
+})
+
+describe('TryItOut · 模拟模式默认值与状态保留', () => {
+  it('新打开的接口默认关闭模拟（真实请求）：直接发送即调用 sendRequest，响应不带模拟标记', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    expect(mockOn(wrapper)).toBe(false)
+    expect(wrapper.findComponent({ name: 'ElSwitch' }).classes()).not.toContain('is-checked')
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+    expect(lastInput().method).toBe('get')
+    await vi.waitFor(() => expect(wrapper.find('.try-resp-head').exists()).toBe(true))
+    // 模拟响应才会显示「模拟」标签；真实请求不显示
+    expect(wrapper.find('.try-resp-head .el-tag').exists()).toBe(false)
+    // mock 响应头（x-yao-api-mock）由 mockResponse 注入；真实请求的响应头来自 sendRequest（此处为空）
+    const headers = wrapper.find('.try-headers')
+    if (headers.exists()) expect(headers.text()).not.toContain('x-yao-api-mock')
+  })
+
+  it('默认模式改变不会自动发送请求：挂载后无任何网络调用，需用户点击「发送」', async () => {
+    await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(sendMock).not.toHaveBeenCalled()
+  })
+
+  it('手动开启模拟后按接口独立保留：当前接口不再发真实请求，其他接口仍默认真实请求', async () => {
+    const a = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    a.wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', true)
+    await a.wrapper.vm.$nextTick()
+    expect(mockOn(a.wrapper)).toBe(true)
+    const b = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    expect(mockOn(b.wrapper)).toBe(false)
+    // a：模拟响应 → 不调用 sendRequest；b：真实请求 → 调用 sendRequest
+    await a.wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(a.wrapper.find('.try-resp-head').exists()).toBe(true))
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(a.wrapper.find('.try-resp-head .el-tag').text()).toBe('模拟')
+    await b.wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+    expect(b.wrapper.find('.try-resp-head .el-tag').exists()).toBe(false)
+    // 再次发送 a：模拟状态仍保留（未被重置为真实请求）
+    await a.wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).not.toHaveBeenCalledTimes(2))
+    expect(mockOn(a.wrapper)).toBe(true)
   })
 })
 

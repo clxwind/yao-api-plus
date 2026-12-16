@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 from enum import Enum
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import (
@@ -1396,89 +1397,29 @@ def dashboard_overview() -> dict[str, Any]:
 # 文档挂载
 # ---------------------------------------------------------------------------
 
-# 「Schema 功能验收指南」：按特性列出对应测试接口与预期展示，便于人工验收时直接定位。
-SCHEMA_GUIDE_MD = (
-    "# Schema 功能验收指南\n\n"
-    "本指南对应「测试 · xxx」分组下的接口。每项给出**测试接口 → 预期展示**；"
-    "标注「fixture」的特性由前端测试夹具覆盖，不在本演示文档中出现。\n\n"
-    "## 1. 基础类型与根级类型\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/primitives/string` `integer` `number` `boolean` `null` `any` | 请求体/响应**不是 object 包装**；"
-    "`null` 示例为 `null`，`any` 提示无法生成示例 |\n"
-    "| `POST /schema-tests/primitives/formats` | date / date-time / time / email / uuid / uri / password / binary 的 format 展示 |\n"
-    "| `POST /schema-tests/primitives/array/int` `/array/dto` `/dict` `/any-json` | `integer[]`、`SimpleItem[]`、`Record<string, integer>`、`any` |\n\n"
-    "## 2. 参数来源\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `GET /schema-tests/params/none` | 无「请求参数」子标签 |\n"
-    "| `/path/single/{id}`、`/path/multi/{tenant}/{user_id}` | Path 参数组，必填=是 |\n"
-    "| `GET /schema-tests/params/query` | Query 组：可选 / 布尔 / 数组 / 枚举 / 默认值 / 范围约束 |\n"
-    "| `GET /schema-tests/params/header` | Header 组：`X-Request-Id`、`X-Tenant-Id`（别名）、`X-Client-Version` |\n"
-    "| `GET /schema-tests/params/cookie` | Cookie 组：`session_id` / `theme` / `tracking` |\n"
-    "| `POST /schema-tests/params/all/{resource_id}` | Path + Query + Header + Cookie + 请求体同时存在 |\n"
-    "| `* /schema-tests/params/echo`、`/echo/{item_id}` | **请求回显**：核对调试区实际发送的 method / path / query / header / cookie / 表单 / JSON；敏感 Header 仅返回掩码 |\n"
-    "| PathItem 级参数 / Operation 覆盖 / Parameter `$ref` | **fixture**：`/items/{id}` |\n\n"
-    "## 3. 字段说明与元数据\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/metadata/documented` `/undescribed` `/partial` | 有/无/部分说明；**无说明字段不出现编造文字** |\n"
-    "| `/bilingual` `/long` | 中英文、超长说明、Markdown / 换行说明；长文本可查看完整内容 |\n"
-    "| `/titles` | 字段只有 title 时类型列仍显示真实类型，不显示 title |\n"
-    "| `/lifecycle` | deprecated 标签；请求视图 readOnly 标「仅响应」，响应视图 writeOnly 标「仅请求」 |\n"
-    "| `/long-names`、`GET /deprecated-endpoint` | 超长字段名不破坏布局；接口级 deprecated |\n\n"
-    "## 4. 必填、可空与默认值\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/nullability/matrix` | 必填×可空五组合：`必填=是/可空=否`、`是/是`、`否/否`、`否/是`、Any 必填 |\n"
-    "| `/nullability/containers` | 数组本身可空 vs 元素可空 |\n"
-    "| `POST /schema-tests/defaults/showcase` | `0`/`false`/`\"\"` 显示为默认值；"
-    "`default_factory` 与 `Field(None)` 字段显示 `—`（FastAPI/Pydantic 不输出 default: null，文档不推断）；枚举默认值 `$ref` 同级 default 可见。显式 `default: null` 见 **fixture** |\n\n"
-    "## 5. DTO、嵌套、泛型与递归\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/nesting/employee` | 两层 / 三层嵌套，第三层对象数组 |\n"
-    "| `/nesting/reuse` | `Money` 被三个字段复用，均正常展开（不误判循环） |\n"
-    "| `GET /nesting/wrapper`、`/wrapper/page` | 泛型 `Wrapper[Department]`、`Wrapper[PageResult[UserInfo]]` 多层 `$ref` |\n"
-    "| `GET /nesting/page-result` | **复杂响应基准** `PageResult[UserInfo]`：分页元信息 + 明确 DTO 列表 + 部门 DTO + 角色列表 + 可选/枚举字段 |\n"
-    "| `GET /nesting/tree`、`/mutual` | 递归树与相互引用在成环处标「递归引用」并停止展开 |\n"
-    "| `/nesting/strict-object`、`/open-object` | `additionalProperties: false / true` |\n\n"
-    "## 6. 数组与字典\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/arrays/primitive` | `integer[]` `string[]` `boolean[]` `number[]` `any[]` **无展开按钮、无 [item] 行** |\n"
-    "| `/arrays/dto` | DTO 数组展开直接显示字段；`integer[][]`、`Tag[][][]`、递归数组 |\n"
-    "| `/arrays/constrained` | `至少 1 项` / `最多 100 项` / `2 ~ 5 项` / `元素不可重复` 显示在数组行 |\n"
-    "| `/arrays/element-constraints` | 元素自身带约束 / 描述 / format 时可展开查看 `[item]`，数组行同时提示元素约束 |\n"
-    "| `/arrays/dictionaries` | 值为基础类型 / DTO / 数组 / any 的字典；`1 ~ 10 个属性` |\n\n"
-    "## 7. 枚举与约束\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/constraints/enums` | 字符串 / 数值枚举、可空枚举、枚举数组、`const: fixed`、多值 Literal |\n"
-    "| `/constraints/strings` `/numbers` `/collections` | `3 ~ 16 个字符`、`正则约束`、`≥ 1, ≤ 100`、`> 0, < 1`、`必须为 5 的倍数`、"
-    "`prefixItems` 元组提示；悬停标签可看原始关键字 |\n"
-    "| `/constraints/no-extra`、`GET /constraints/query-constraints` | `不允许额外属性`；Query 参数约束（越界 422） |\n\n"
-    "## 8. 组合 Schema 与引用\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/combinators/cases` | `anyOf` 基础类型联合、DTO 联合、`oneOf + discriminator`、带约束分支、组合类型数组 |\n"
-    "| `POST /combinators/pet`、`/setting` | 根级 discriminated union；分支自身约束可查看 |\n"
-    "| allOf / not / 布尔 Schema / `$ref` 同级约束 / 外部与缺失引用 / 3.0 nullable / default、2XX 范围 | **fixture** |\n\n"
-    "## 9. 请求媒体类型\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/media/json` `/urlencoded` | `application/json`、`application/x-www-form-urlencoded` |\n"
-    "| `/media/multipart/single` `/custom-name` `/mixed` `/multi-files` `/file-list` `/optional` | 单文件、自定义字段名、混合字段、多文件、文件数组、可选文件；文件字段标 `string<binary>` |\n"
-    "| `/media/octet-stream` `/text-plain` `/xml` `/multi-content-type` | 原始二进制、纯文本、XML、多 Content-Type 切换 |\n\n"
-    "## 10. 响应与状态码\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `GET /schema-tests/responses/status/{code}` | 11 个状态码各自独立 Schema；点击状态表切换；`204` 行「无响应体」 |\n"
-    "| `POST /responses/created`、`DELETE /responses/gone` | 201 / 204 |\n"
-    "| `GET /responses/headers` | 响应 Header 标签：`X-Request-Id`、`X-RateLimit-Remaining`、`X-Custom-Header` |\n"
-    "| `/responses/text` `/binary` `/multi-content-type` `/no-schema` | 纯文本、二进制下载、多 Content-Type、schema 无类型约束（提示无法生成示例，不推测结构） |\n"
-    "| `/responses/empty-array` `/empty-object` `/scalar` | 空数组 / 空对象 / 单值 |\n\n"
-    "## 11. 示例声明\n"
-    "| 接口 | 预期 |\n|---|---|\n"
-    "| `POST /schema-tests/examples/schema-level` `/special-values` `/param-level` | 字段 / 参数级 `example` `examples`；`null`（以 `examples: [null]` 表达，FastAPI 会丢弃单值 null example）/`false`/`0`/`\"\"` 示例不被误判 |\n"
-    "| `POST /examples/media-level` | Media 级 `example` 标「OpenAPI 声明」；多命名 examples **当前仅取第一个** |\n"
-    "| `POST /examples/no-example` `/any-body` `/null-body` | 自动生成（标「未校验」）/ 无法生成（提示原因）/ 示例即 `null` |\n"
-    "| Example Object `$ref` | **fixture** |\n\n"
-    "## 已知限制（后续 Schema-01C / 01D）\n"
-    "- 自动生成示例不保证严格符合 Schema（循环引用截断为 null、`oneOf` 取首支、`any` 不生成）。\n"
-    "- 多命名 examples 暂不支持选择；`prefixItems` 元组仅取首元素展示；`not` / `if-then-else` 仅提示查看原始定义。\n"
-    "- 调试表单（TryItOut）尚未接入统一解析层：`$ref` 请求体、文件字段构造等仍待 01C。\n"
-)
+# 「更新日志」自定义文档直接复用仓库根目录 CHANGELOG.md（单一来源，避免重复维护）。
+# - 版本号与实际发行版本及 Git Tag（vX.Y.Z）一致；
+# - 页面标题已由菜单名「更新日志」提供，因此去掉文件的一级标题，避免标题重复；
+# - 上方各节为 yao-api-plus 独立版本，文末「原项目 yao-api 历史记录」为上游 yao-api 的历史，页首注明以示区分。
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_changelog_markdown() -> str:
+    path = _REPO_ROOT / "CHANGELOG.md"
+    if not path.is_file():
+        return "仓库根目录 `CHANGELOG.md` 不存在，无法生成更新日志。"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith("# "):
+            del lines[i]
+            break
+    body = "\n".join(lines).lstrip("\n")
+    lead = (
+        "> 本页内容同步自仓库根目录 `CHANGELOG.md`：上方各节为 yao-api-plus 独立版本（与 Git Tag `vX.Y.Z` 对应），"
+        "文末为上游原项目 yao-api 的历史记录（版权归原作者）。\n\n"
+    )
+    return lead + body
+
 
 # 默认使用包内置前端产物（yao_api_plus/ui/dist），无需单独配置 frontend_dist
 YaoAPI(
@@ -1488,11 +1429,11 @@ YaoAPI(
     title="企业管理系统 API（演示）",
     openapi_url="/openapi.json",
     description=(
-        "用于 yao-api-plus 前端开发、调试与人工验收的模拟企业管理系统 API：\n\n"
+        "用于演示 yao-api-plus 文档能力的模拟企业管理系统 API：\n\n"
         "- 业务分组：用户、角色、部门、商品、订单、文件、配置、消息、统计、慢请求、压力测试\n"
         "- Schema 测试分组（`测试 · xxx`）：基础类型、参数来源、字段说明、必填与可空、默认值、DTO 与嵌套、"
         "数组与字典、枚举与约束、组合与引用、请求媒体类型、响应与状态码、示例声明\n\n"
-        "人工验收请配合左侧「文档管理 → Schema 功能验收指南」。"
+        "版本更新说明见左侧「文档管理 → 更新日志」。"
     ),
     global_headers=[{"name": "Authorization", "required": False, "example": "Bearer "}],
     group_order=[
@@ -1510,33 +1451,13 @@ YaoAPI(
     ] + [t["name"] for t in SCHEMA_TEST_TAGS],
     doc_username="admin",
     doc_password="yao123",  # 设为 None 即关闭文档密码
+    # 自定义文档示例：仅保留面向使用者的「更新日志」。
+    # 开发维护用的 Schema 覆盖矩阵与验收资料保留在仓库 docs/ 与测试代码中，不作为演示菜单展示。
     custom_docs=[
         {
             "id": "changelog",
             "name": "更新日志",
-            "markdown": (
-                "# 更新日志\n\n"
-                "- v1.0.0 初始版本\n"
-                "- 支持文档密码与全局参数\n"
-                "- 演示应用扩充为 12 个分组 / 60+ 接口，覆盖慢请求、文件上传与压力测试场景\n"
-            ),
-        },
-        {
-            "id": "guide",
-            "name": "验收指南",
-            "markdown": (
-                "# 人工验收指南\n\n"
-                "1. **接口树交互**：点击分组标题或箭头均可展开/收起；点击接口节点打开标签页。\n"
-                "2. **独立滚动**：接口较多时左侧接口树可独立滚动；右侧长文档/长响应可独立滚动；切换接口不重置左侧滚动位置。\n"
-                "3. **调试状态保留**：在多个接口分别填写参数并发送请求后来回切换，参数与响应应各自保留。\n"
-                "4. **异步串扰**：在「慢请求」分组将 `delay_ms` 设为 5000 并发送，立即切换到其他接口，响应不应出现在其他接口。\n"
-                "5. **文件上传**：在「文件管理」分组测试 `binary` 模式选择文件后文件名不会被清空。\n"
-            ),
-        },
-        {
-            "id": "schema-guide",
-            "name": "Schema 功能验收指南",
-            "markdown": SCHEMA_GUIDE_MD,
+            "markdown": _load_changelog_markdown(),
         },
     ],
     # 可选：聚合其他服务的 OpenAPI（演示时关闭，避免依赖外部服务）

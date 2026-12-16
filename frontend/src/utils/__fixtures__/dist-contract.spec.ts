@@ -37,6 +37,23 @@ describe('文档访问路径契约（/docs/yao-api/ 与 /yao-api/*）', () => {
     }
   })
 
+  it('内置前端声明了站点图标（SVG，随 base 打包到 assets/ 下，不占用业务应用的 /favicon.ico）', () => {
+    const index = read('yao_api_plus/ui/dist/index.html')
+    const m = index.match(/<link[^>]*rel="icon"[^>]*type="image\/svg\+xml"[^>]*href="(\/docs\/yao-api\/[^"]+\.svg)"/)
+    expect(m, 'index.html 缺少 <link rel="icon" type="image/svg+xml">').not.toBeNull()
+    const ref = m![1]
+    expect(ref.startsWith('/docs/yao-api/assets/')).toBe(true)
+    // 不是外部网络资源，也不挂在站点根路径
+    expect(index).not.toMatch(/rel="icon"[^>]*href="(https?:)?\/\//)
+    expect(ref).not.toMatch(/^\/favicon/)
+    const svg = readFileSync(resolve(repoRoot, 'yao_api_plus/ui/dist', ref.replace('/docs/yao-api/', '')), 'utf-8')
+    expect(svg).toContain('<svg')
+    expect(svg).toContain('#1677ff')
+    // 源码与产物一致：开发服务器与生产构建引用同一份 SVG
+    expect(read('frontend/src/assets/favicon.svg')).toContain('<svg')
+    expect(read('frontend/index.html')).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\/src\/assets\/favicon\.svg"/)
+  })
+
   it('前端数据接口请求地址为 /yao-api/*，不随品牌更名变化', () => {
     const api = read('frontend/src/api/openapi.ts')
     expect(api).toContain("'/yao-api/openapi.json'")

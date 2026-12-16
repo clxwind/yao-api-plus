@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { useDocStore, HOME_TAB_ID } from './doc'
+import { fetchOpenApi } from '@/api/openapi'
+import type { OpenAPISpec } from '@/types/openapi'
+
+// 数据层全部 mock：这里只验证展开态 / 标签页 / 搜索的状态流转，不关心取数细节。
+vi.mock('@/api/openapi', () => ({
+  fetchOpenApi: vi.fn(),
+  fetchConfig: vi.fn().mockResolvedValue({}),
+  fetchAuth: vi.fn().mockResolvedValue({ required: false, type: 'basic' }),
+  isAuthError: () => false,
+  isRateLimited: () => false,
+  setAuthToken: vi.fn(),
+  getAuthToken: () => null,
+  clearAuthToken: vi.fn(),
+  basicCredentials: () => ''
+}))
+
+const spec = {
+  openapi: '3.1.0',
+  info: { title: 'T' },
+  paths: {
+    '/a': { get: { tags: ['G1'], summary: 'A' } },
+    '/b': { post: { tags: ['G2'], summary: 'B' } }
+  }
+} as unknown as OpenAPISpec
+
+describe('doc store · 左侧分组默认折叠', () => {
+  beforeEach(() => {
+    vi.mocked(fetchOpenApi).mockResolvedValue(spec)
+    setActivePinia(createPinia())
+  })
+
+  it('加载后所有分组默认收起；手动展开 / 收起记录在 expandedTags', async () => {
+    const doc = useDocStore()
+    await doc.load()
+    expect(doc.groups.map((g) => g.name)).toEqual(['G1', 'G2'])
+    expect(doc.expandedTags.size).toBe(0)
+    expect(doc.isExpanded('G1')).toBe(false)
+    doc.toggleGroup('G1')
+    expect(doc.isExpanded('G1')).toBe(true)
+    expect(doc.isExpanded('G2')).toBe(false)
+    doc.toggleGroup('G1')
+    expect(doc.expandedTags.size).toBe(0)
+  })
+
+  it('搜索时强制展开全部匹配分组；清空搜索后恢复为用户手动展开的分组', async () => {
+    const doc = useDocStore()
+    await doc.load()
+    doc.toggleGroup('G2')
+    doc.setSearch('a')
+    expect(doc.isSearching).toBe(true)
+    expect(doc.filteredGroups.map((g) => g.name)).toEqual(['G1'])
+    expect(doc.isExpanded('G1')).toBe(true) // 搜索命中 → 强制展开
+    doc.setSearch('')
+    expect(doc.isSearching).toBe(false)
+    expect(doc.isExpanded('G1')).toBe(false) // 未手动展开 → 恢复收起
+    expect(doc.isExpanded('G2')).toBe(true) // 手动展开的保留
+  })
+
+  it('打开接口时自动展开所属分组（定位）；切换标签页不改变展开态与工作区', async () => {
+    const doc = useDocStore()
+    await doc.load()
+    doc.openEndpoint('POST /b')
+    expect(doc.activeEndpoint?.id).toBe('POST /b')
+    expect(doc.expandedTags.has('G2')).toBe(true)
+    expect(doc.expandedTags.has('G1')).toBe(false)
+    doc.openEndpoint('GET /a')
+    doc.activateTab('POST /b')
+    doc.activateTab(HOME_TAB_ID)
+    expect(doc.openTabs.map((t) => t.id)).toEqual(['POST /b', 'GET /a'])
+    expect(doc.expandedTags.has('G1')).toBe(true)
+    expect(doc.expandedTags.has('G2')).toBe(true)
+  })
+
+  it('文档重载后恢复默认折叠并清空工作区', async () => {
+    const doc = useDocStore()
+    await doc.load()
+    doc.toggleGroup('G1')
+    doc.openEndpoint('GET /a')
+    await doc.load()
+    expect(doc.expandedTags.size).toBe(0)
+    expect(doc.openTabs).toEqual([])
+    expect(doc.activeTabId).toBe(HOME_TAB_ID)
+  })
+})
+
+describe('doc store · 浏览器标签页标题', () => {
+  beforeEach(() => {
+    vi.mocked(fetchOpenApi).mockResolvedValue(spec)
+    setActivePinia(createPinia())
+  })
+
+  it('优先使用业务系统文档标题（config.title → OpenAPI info.title），无有效标题时回退「yao-api-plus 文档」', async () => {
+    const doc = useDocStore()
+    // 未加载（如登录页）：回退默认标题
+    expect(doc.documentTitle).toBe('yao-api-plus 文档')
+    expect(document.title).toBe('yao-api-plus 文档')
+
+    // 加载后：config 未配置 title → 使用 OpenAPI info.title
+    await doc.load()
+    expect(doc.documentTitle).toBe('T')
+    expect(document.title).toBe('T')
+
+    // 显式配置的 title 优先于 info.title
+    doc.config = { title: '订单服务 API' }
+    await nextTick()
+    expect(document.title).toBe('订单服务 API')
+    // 页头品牌仍沿用原有回退逻辑，不受影响
+    expect(doc.title).toBe('订单服务 API')
+
+    // 空白标题视为无效 → 回退到 info.title
+    doc.config = { title: '   ' }
+    await nextTick()
+    expect(document.title).toBe('T')
+
+    // 无任何有效标题 → 回退默认标题
+    doc.spec = null
+    doc.config = {}
+    await nextTick()
+    expect(doc.documentTitle).toBe('yao-api-plus 文档')
+    expect(document.title).toBe('yao-api-plus 文档')
+  })
+})

@@ -6,35 +6,37 @@ yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体�
 > **项目来源**：yao-api-plus 基于开源项目 [yao-api](LICENSE)（MIT，Copyright (c) 2026 yao-api authors）0.1.2 版本演进而来的独立二次开发项目。
 > 原项目的版权声明与 MIT 协议完整保留；本仓库的增强与修复由 yao-api-plus 维护者完成，原项目历史贡献归属于原作者。
 >
-> **当前状态**：**内部使用版本 0.2.0，尚未发布到 PyPI**（未取得 PyPI 对应名称的发布资格），请通过本地 wheel 安装。
+> **第三方资源**：站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径形式使用，不包含字体文件。
+>
+> **当前状态**：**内部使用版本 0.2.1，尚未发布到 PyPI**（未取得 PyPI 对应名称的发布资格），请通过本地 wheel 安装。
 >
 > **版本说明**：原 yao-api 的历史版本与 `v0.1.0` Tag 保留不变；yao-api-plus 的独立版本从 `0.2.0` 开始。
 
 ## 特性
 
 - 一行接入：FastAPI / Flask / Django 应用零改造业务代码即获本土化文档
-- 挂载自研前端 SPA 到任意子路径（默认 `/docs/yao-api`）
+- 挂载自研前端 SPA 到任意子路径（默认 `/docs/yao-api`）；浏览器标签页标题跟随业务系统的文档标题
 - 登录鉴权（可选）：`doc_username` 与 `doc_password` **成对设置**才开启；启用后前端先展示登录页，凭证正确才加载接口数据。二者任一为空则文档完全公开（无默认用户名）
 - 多服务聚合：合并多个 OpenAPI 到统一入口
 - 文档展示：请求参数按 Path / Query / Header / Cookie / 请求体分组；DTO 递归字段树（数组 / 字典 / 组合 Schema / `$ref` / 递归模型）；约束可读化（范围合并、排他边界、原始关键字悬停查看）；请求 / 响应示例 JSON 高亮并区分「OpenAPI 声明 / 自动生成 / 无法生成」
-- 调试：非 JSON 参数默认留空（default / example 仅作辅助提示），JSON 请求体自动生成示例，全局 Header / Query 继承 + 局部覆盖（大小写不敏感合并），必填 Path 缺失阻止发送，慢请求可取消且切换标签不丢失状态
-- 自定义 Markdown 文档页、全局参数、接口搜索、主题换肤、离线导出（Markdown / HTML / Word / 打印 PDF）
-- 演示应用：企业管理系统 + 12 个「测试 · xxx」Schema 特性测试分组（约 100 个接口）与请求回显接口，配套「Schema 功能验收指南」
+- 调试：默认发送真实请求（可按接口切换为模拟响应），非 JSON 参数默认留空（default / example 仅作辅助提示），JSON 请求体自动生成示例，全局 Header / Query 继承 + 局部覆盖（大小写不敏感合并），必填 Path 缺失阻止发送，慢请求可取消且切换标签不丢失状态
+- 自定义 Markdown 文档页、全局参数、接口搜索、主题换肤、离线导出（Markdown / HTML / Word / 打印 PDF）、蓝白配色站点图标（SVG favicon，随挂载路径提供）
+- 演示应用：企业管理系统 + 12 个「测试 · xxx」Schema 特性测试分组（约 100 个接口）与请求回显接口；Schema 覆盖矩阵见 [docs/schema-feature-matrix.md](docs/schema-feature-matrix.md)
 
 ## 安装（内部版本，通过本地 wheel）
 
-构建产物：`dist/yao_api_plus-0.2.0-py3-none-any.whl`（见「构建与打包」）。安装后**无需 Node.js / 前端源码 / 原仓库**，内置前端随包提供。
+构建产物：`dist/yao_api_plus-0.2.1-py3-none-any.whl`（见「构建与打包」）。安装后**无需 Node.js / 前端源码 / 原仓库**，内置前端随包提供。
 
 **uv 项目（添加为项目依赖，写入 `pyproject.toml`）：**
 
 ```bash
 # 在你的项目目录中（路径按实际位置调整；也可用 file:/// 绝对路径）
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl"
+uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl"
 # 需要适配器时追加 extras：
-uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl[flask,django]"
+uv add "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
 
 # 或仅安装到当前虚拟环境（不改 pyproject）：
-uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.whl"
+uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.1-py3-none-any.whl"
 ```
 
 `uv add` 本地 wheel 会以 `yao-api-plus @ file:///...` 的直链形式写入依赖；若后续迁入私有索引，改为对应版本约束即可。
@@ -42,11 +44,11 @@ uv pip install "D:/projects/yao-api-plus/dist/yao_api_plus-0.2.0-py3-none-any.wh
 **pip：**
 
 ```bash
-pip install "dist/yao_api_plus-0.2.0-py3-none-any.whl"
-pip install "dist/yao_api_plus-0.2.0-py3-none-any.whl[flask,django]"
+pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl"
+pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
 ```
 
-验证：`python -c "import yao_api_plus; print(yao_api_plus.__version__)"` → `0.2.0`。
+验证：`python -c "import yao_api_plus; print(yao_api_plus.__version__)"` → `0.2.1`。
 
 可选功能依赖（按需安装）：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
 
@@ -322,12 +324,16 @@ server {
 
 ```
 yao-api-plus/
+├── AGENTS.md                # 开发协作规范：文档职责、更新日志写法与常用约定
+├── CHANGELOG.md             # 各版本的新增、优化与修复
 ├── yao_api_plus/            # Python 服务层（auth / spec / config / aggregate / security / core / 适配器 / ui/dist 内置前端）
 ├── frontend/                # 自研前端源码（Vue 3 + TS + Element Plus），含 vitest 测试与 OpenAPI 测试夹具
 ├── example/                 # 演示应用：企业管理系统业务分组 + schema_tests/ 特性测试分组
 ├── tests/                   # pytest 单测 / 适配器测试 / 冒烟测试
 ├── scripts/                 # 版本自增 / 前端产物同步（含完整性校验）/ 本地发布预演
-├── docs/schema-feature-matrix.md
+├── docs/                    # 技术设计与调研（如 schema-feature-matrix.md、mount-path-research.md）
 ├── .github/workflows/       # CI（ruff + 前端检查 + 多版本 pytest + 构建）与手动确认的发布流程
 └── Dockerfile / docker-compose.yml
 ```
+
+文档职责划分与更新日志写法见 [AGENTS.md](AGENTS.md)：使用者可感知的变更写 `CHANGELOG.md`，操作与配置写本 README，实现细节留在 Git 提交中，设计与调研写 `docs/`。

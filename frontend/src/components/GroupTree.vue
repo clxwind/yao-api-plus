@@ -5,7 +5,8 @@ import { useDocStore } from '@/store/doc'
 import MethodBadge from './MethodBadge.vue'
 
 const store = useDocStore()
-const docMgmtOpen = ref(true)
+// 「文档管理」默认收起（与接口分组一致）；点击标题 / 箭头切换，状态随组件实例保留（切换标签页不重置）
+const docMgmtOpen = ref(false)
 
 // 自定义文档页入口（来自 config.custom_docs）
 const customDocs = computed(() => store.customDocs)
@@ -44,7 +45,11 @@ const treeData = computed<TreeNode[]>(() =>
   }))
 )
 
-// 展开态以 store.expandedTags 为准；搜索时强制全展开
+// 展开态以 store.expandedTags 为准；搜索时强制全展开。
+// el-tree 的 default-expanded-keys 只会「展开」不会「收起」，离开搜索时若不重建，
+// 因搜索而展开的分组会残留；因此按搜索态切换 key 让树在进出搜索时重新挂载一次，
+// 回到「仅用户手动展开的分组展开」的状态（当前接口高亮由 current-node-key 自动恢复）。
+const treeKey = computed(() => (store.isSearching ? 'search' : 'browse'))
 const expandedKeys = computed<string[]>(() =>
   store.isSearching
     ? store.filteredGroups.map((g) => `g:${g.name}`)
@@ -107,6 +112,7 @@ function onCollapse(data: any): void {
     </div>
 
     <el-tree
+      :key="treeKey"
       class="ep-tree"
       :data="treeData"
       node-key="key"

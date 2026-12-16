@@ -140,7 +140,10 @@ function globalValueFor(name: string): GlobalRow | undefined {
 // ---- 表单状态（局部输入；留空 = 未填写） ----
 const baseUrl = ref('')
 const requestPath = ref('')
-const useMock = ref(true)
+// 模拟响应开关：默认关闭（新打开的接口直接发真实请求）。
+// 该状态属于当前接口的组件实例：用户手动切换后在各接口间相互独立，
+// 顶部标签页以 v-show 保留组件实例，切换标签页不会重置。
+const useMock = ref(false)
 const sending = ref(false)
 const response = ref<TryResponse | null>(null)
 const error = ref<string | null>(null)
@@ -710,7 +713,7 @@ watch([bodyMode, rawType], () => {
           <div class="try-body-bar">
             <el-button v-if="isRawJson" size="small" text bg @click="formatBody">格式化</el-button>
           </div>
-          <el-input v-model="bodyText" type="textarea" :rows="10" class="try-body" spellcheck="false" :placeholder="isRawJson ? 'JSON 请求体' : '文本请求体（默认留空，按需输入）'" />
+          <el-input v-model="bodyText" type="textarea" class="try-body" spellcheck="false" :placeholder="isRawJson ? 'JSON 请求体' : '文本请求体（默认留空，按需输入）'" />
         </template>
 
         <!-- form / multipart 编辑器 -->
@@ -918,6 +921,9 @@ watch([bodyMode, rawType], () => {
   margin-bottom: 6px;
 }
 .try-body :deep(textarea) {
+  /* 请求体编辑器默认高度：原 rows=10 实测 205px（10 行 × 19.5px 行高 + 10px 内边距）+ 100px；
+     仍可拖拽右下角调整（resize: vertical），内容超出时在编辑器内独立滚动 */
+  height: 305px;
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 13px;
 }
