@@ -100,7 +100,7 @@ jobs:
           enable-cache: true
       - name: Install Python (.python-version)
         run: uv python install
-      - name: Build frontend (base=/docs/yao-api/, publicDir disabled)
+      - name: Build frontend (relative base ./, publicDir disabled)
         working-directory: frontend
         run: |
           npm ci

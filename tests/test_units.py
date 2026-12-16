@@ -4,7 +4,7 @@
 
 覆盖：
 - auth：成对鉴权语义、恒定时间比较、错误用户/密码/缺头均拒、公开（空密码）放行
-- spec：剥离内部 /yao-api/* 路由；Schema 保真（3.1 type 数组 / 3.0 nullable / 组合关键字 / 约束原样保留，不改写入参）
+- spec：仅按精确路径剥离工具自身注册的内部数据接口（不按前缀、不误删业务接口）；Schema 保真（3.1 type 数组 / 3.0 nullable / 组合关键字 / 约束原样保留，不改写入参）
 - aggregate：merge_specs 合并 paths/components/tags、tag 去重、错误服务保留 tag；fetch_remote_specs 容错
 - config：仅下发布尔标记、绝不出现明文密码、自定义文档 id 兜底
 """
@@ -66,22 +66,35 @@ def test_verify_public_when_password_empty():
 # ---------------------------------------------------------------------- #
 # spec
 # ---------------------------------------------------------------------- #
-def test_normalize_strips_internal_routes():
+def test_normalize_strips_only_tool_internal_routes_by_exact_path():
     spec = {
         "openapi": "3.1.0",
         "info": {"title": "T"},
         "paths": {
-            "/yao-api/auth.json": {"get": {}},
-            "/yao-api/openapi.json": {"get": {}},
-            "/yao-api/config.json": {"get": {}},
+            "/docs/yao-api-plus/auth.json": {"get": {}},
+            "/docs/yao-api-plus/openapi.json": {"get": {}},
+            "/docs/yao-api-plus/config.json": {"get": {}},
             "/real": {"get": {}},
+            "/docs/yao-api-plus/late-business": {"get": {}},  # 位于挂载路径下的业务接口：不得被前缀误删
+            "/docs/yao-api-plus-other": {"get": {}},  # 相似前缀但不是子路径，不得误删
         },
     }
-    out = spec_mod.normalize_openapi(spec)
-    assert not any(k.startswith("/yao-api/") for k in out["paths"])
-    assert "/real" in out["paths"]
+
+    from yao_api_plus.paths import internal_route_paths
+
+    out = spec_mod.normalize_openapi(spec, internal_paths=internal_route_paths("/docs/yao-api-plus"))
+    assert set(out["paths"]) == {"/real", "/docs/yao-api-plus/late-business", "/docs/yao-api-plus-other"}
     # 不污染入参
-    assert "/yao-api/auth.json" in spec["paths"]
+    assert "/docs/yao-api-plus/auth.json" in spec["paths"]
+
+
+def test_normalize_without_internal_paths_keeps_everything():
+    """未传内部路由列表时不做剔除：业务应用自身的 /yao-api/* 等路由一律保留。"""
+    spec = {"openapi": "3.1.0", "info": {"title": "T"}, "paths": {"/yao-api/legacy": {"get": {}}, "/real": {"get": {}}}}
+    out = spec_mod.normalize_openapi(spec)
+    assert set(out["paths"]) == {"/yao-api/legacy", "/real"}
+    # 传入不存在的路径不报错
+    assert spec_mod.normalize_openapi(spec, internal_paths=["/nope"]).keys() == spec.keys()
 
 
 def test_normalize_preserves_31_type_array_and_nullable():
@@ -168,7 +181,7 @@ def test_normalize_does_not_mutate_input_nested():
     spec = {
         "openapi": "3.1.0",
         "info": {"title": "T"},
-        "paths": {"/yao-api/x": {"get": {}}, "/real": {"post": {"requestBody": {"content": {}}}}},
+        "paths": {"/docs/yao-api-plus/x": {"get": {}}, "/real": {"post": {"requestBody": {"content": {}}}}},
     }
     snapshot = copy.deepcopy(spec)
     out = spec_mod.normalize_openapi(spec)

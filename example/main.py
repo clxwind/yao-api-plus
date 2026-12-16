@@ -11,7 +11,7 @@
     # 或：
     uv run python run_example.py
 
-然后浏览器访问 http://localhost:8000/docs/yao-api （文档登录：admin / yao123）。
+然后浏览器访问 http://localhost:8000/docs/yao-api-plus/ （文档登录：admin / yao123）。
 
 说明：
 - 全部数据为进程内存中的模拟数据，重启即复位，不依赖数据库或任何外部服务。
@@ -1424,8 +1424,9 @@ def _load_changelog_markdown() -> str:
 # 默认使用已安装包的内置前端产物（src/yao_api_plus/ui/dist），无需单独配置 frontend_dist
 YaoAPI(
     app,
-    # 契约路径保持为 /docs/yao-api（内置前端以该 base 构建，不随项目品牌更名而变化）
-    mount_path="/docs/yao-api",
+    # 默认挂载路径 /docs/yao-api-plus：页面、静态资源与内部数据接口统一位于该路径下
+    #（内置前端以相对 base 构建，如需自定义挂载路径，传入 mount_path 如 /api-reference 即可）
+    mount_path="/docs/yao-api-plus",
     title="企业管理系统 API（演示）",
     openapi_url="/openapi.json",
     description=(

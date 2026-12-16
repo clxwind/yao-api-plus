@@ -10,7 +10,7 @@
     # 默认直接用包内置的前端（pip 安装时已随 wheel 打包进来），无需自己 build：
     YaoAPI(
         app,
-        mount_path="/docs/yao-api",
+        mount_path="/docs/yao-api-plus",   # 可省略；页面、静态资源与内部数据接口统一位于该路径下
         title="订单服务 API",
         description="订单、支付、用户相关接口文档",
         version="1.0.0",
@@ -23,6 +23,11 @@
 
     # 仅当你想用自己 build 的前端时才传 frontend_dist（相对/绝对路径均可）：
     # YaoAPI(app, frontend_dist="frontend/dist")
+
+路径契约：``{mount_path}/`` 为文档页面，``{mount_path}/assets/*`` 为静态资源，
+``{mount_path}/{auth,openapi,config}.json`` 为内部数据接口；无末尾斜杠访问页面时重定向到带斜杠地址。
+``openapi_url`` 参数只用于指明宿主应用自身 OpenAPI 文档的地址，与文档工具内部的
+``{mount_path}/openapi.json`` 数据接口无关。
 
 
 鉴权（可选）：``doc_username`` 与 ``doc_password`` **成对设置**才开启 HTTP Basic
@@ -40,11 +45,21 @@ from typing import Any, Dict, List, Optional
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
 from .aggregate import fetch_remote_specs, merge_specs
 from .auth import AuthRateLimiter, verify
 from .config import build_config
+from .paths import (
+    DEFAULT_MOUNT_PATH,
+    conflicts_with,
+    data_file_path,
+    format_conflicts,
+    internal_route_paths,
+    is_under_mount,
+    normalize_mount_path,
+)
 from .security import apply_to
 from .spec import normalize_openapi
 
@@ -62,7 +77,7 @@ class YaoAPI:
     def __init__(
         self,
         app: Any,
-        mount_path: str = "/docs/yao-api",
+        mount_path: str = DEFAULT_MOUNT_PATH,
         frontend_dist: Optional[str] = None,
         title: Optional[str] = None,
         description: Optional[str] = None,
@@ -78,7 +93,8 @@ class YaoAPI:
         max_auth_failures: int = 50,
     ) -> None:
         self.app = app
-        self.mount_path = mount_path.rstrip("/") or "/"
+        # 规范化：允许有无末尾斜杠；非法或存在安全歧义的路径直接报错
+        self.mount_path = normalize_mount_path(mount_path)
         self.openapi_url = openapi_url
         self.doc_password = doc_password
         self.doc_username = doc_username
@@ -101,12 +117,14 @@ class YaoAPI:
         self.group_order = group_order
         self.global_headers = global_headers
         self.custom_docs = self._load_custom_docs(custom_docs or [])
+        # 曾警告过的「被静态挂载覆盖的业务路由」集合（避免每次请求重复刷日志）
+        self._warned_shadowed: set = set()
 
         # 解析前端构建产物目录
         dist = self._resolve_dist(frontend_dist)
         if not dist.exists():
             raise FileNotFoundError(
-                f"前端构建产物不存在：{dist}。请先 `vite build`（base={self.mount_path}/），"
+                f"前端构建产物不存在：{dist}。请先 `vite build`（相对 base ./，可挂载到任意路径），"
                 "或显式传入 frontend_dist。"
             )
         self.dist = dist
@@ -121,6 +139,7 @@ class YaoAPI:
                 if r.get("__yao_error__"):
                     self.aggregation_errors.append(r["__yao_error__"])
 
+        # 先注册数据接口（精确路径），再挂载静态资源（前缀匹配），避免静态挂载覆盖数据接口
         self._register_routes()
         self._mount_ui(dist)
 
@@ -178,7 +197,35 @@ class YaoAPI:
         # 每次请求都重新生成主 spec，确保 include_router 在 YaoAPI 初始化之后也能被捕获
         primary = self._primary_spec()
         base = merge_specs(primary, self._remote_specs) if self._remote_specs else primary
-        return normalize_openapi(base)
+        self._warn_shadowed_business_routes()
+        # 内部数据接口已以 include_in_schema=False 注册（框架原生机制），此处仅按精确路径兜底剔除；
+        # 不按前缀剔除，业务接口即使位于挂载路径之下也不会被静默删除
+        return normalize_openapi(base, internal_paths=internal_route_paths(self.mount_path))
+
+    def _warn_shadowed_business_routes(self) -> None:
+        """YaoAPI 初始化之后才注册、且位于挂载路径之下的业务路由会被文档静态挂载覆盖而无法访问。
+
+        初始化时的冲突检测覆盖不到这种情况，这里在生成 spec 时检测并记录警告（不删除其 Schema）。
+        """
+        shadowed = []
+        internal = internal_route_paths(self.mount_path)
+        for route in getattr(self.app, "routes", []) or []:
+            path = getattr(route, "path", None)
+            if not path or not is_under_mount(path, self.mount_path):
+                continue
+            # 跳过本工具自身注册的数据接口与静态挂载
+            if path in internal or path == self.mount_path:
+                continue
+            shadowed.append(path)
+        key = tuple(sorted(set(shadowed)))
+        if key and key != tuple(self._warned_shadowed):
+            self._warned_shadowed = set(key)
+            logging.getLogger("yao_api_plus").warning(
+                "以下业务路由位于文档挂载路径 %s 之下，已被文档静态挂载覆盖、无法访问：%s；"
+                "请调整 mount_path 或业务路由（其 Schema 仍保留在文档中）",
+                self.mount_path,
+                ", ".join(key),
+            )
 
     def _get_config(self) -> Dict[str, Any]:
         return build_config(
@@ -192,7 +239,20 @@ class YaoAPI:
     # ------------------------------------------------------------------ #
     # 路由
     # ------------------------------------------------------------------ #
+    def _check_route_conflicts(self) -> None:
+        """检测应用中已存在的、与挂载路径冲突的路由；冲突时明确报错而非静默覆盖。"""
+        conflicts: List[str] = []
+        for route in getattr(self.app, "routes", []) or []:
+            path = getattr(route, "path", None)
+            if not path:
+                continue
+            if conflicts_with(path, self.mount_path, container=isinstance(route, Mount)):
+                conflicts.append(path)
+        if conflicts:
+            raise ValueError(format_conflicts(self.mount_path, conflicts))
+
     def _register_routes(self) -> None:
+        self._check_route_conflicts()
         no_cache = {"Cache-Control": "no-store"}
 
         def _json(body, status_code: int = 200) -> JSONResponse:
@@ -214,8 +274,6 @@ class YaoAPI:
                 resp = _json({"detail": "Too Many Requests"}, status_code=429)
                 resp.headers["Retry-After"] = "60"
                 return resp
-            if not self.auth_enabled:
-                return None
             ok = verify(
                 req.headers.get("Authorization"),
                 self.doc_password,
@@ -249,19 +307,27 @@ class YaoAPI:
                 return forbidden
             return _json(self._get_config())
 
-        # 注册到应用根路径（前端按 /yao-api/* 绝对路径请求）
-        # include_in_schema=False：这些只是 yao-api-plus 内部契约，不混进 FastAPI 原生 /docs
+        # 内部数据接口注册在挂载路径之下（精确路径，先于静态挂载注册）；
+        # include_in_schema=False：只是 yao-api-plus 的内部契约，不混进 FastAPI 原生 /docs
         self.app.add_api_route(
-            "/yao-api/auth.json", auth_endpoint, methods=["GET"], include_in_schema=False
+            data_file_path(self.mount_path, "auth.json"), auth_endpoint, methods=["GET"], include_in_schema=False
         )
         self.app.add_api_route(
-            "/yao-api/openapi.json", openapi_endpoint, methods=["GET"], include_in_schema=False
+            data_file_path(self.mount_path, "openapi.json"),
+            openapi_endpoint,
+            methods=["GET"],
+            include_in_schema=False,
         )
         self.app.add_api_route(
-            "/yao-api/config.json", config_endpoint, methods=["GET"], include_in_schema=False
+            data_file_path(self.mount_path, "config.json"),
+            config_endpoint,
+            methods=["GET"],
+            include_in_schema=False,
         )
 
     def _mount_ui(self, dist: Path) -> None:
+        # 静态资源与 SPA 入口挂在 mount_path 下；无末尾斜杠访问目录时 StaticFiles 自动
+        # 307 重定向到带斜杠地址（保留查询参数与请求路径前缀）
         self.app.mount(
             self.mount_path,
             _SecureStaticFiles(directory=str(dist), html=True),

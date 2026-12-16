@@ -3,7 +3,8 @@
 安装后可直接用 console script：
 
     yao-api-plus-serve --app myapp:app --port 8000
-    yao-api-plus-serve --app myapp:app --mount-path /docs --doc-password secret
+    yao-api-plus-serve --app myapp:app --mount-path /api-reference --doc-password secret
+    # 默认挂载到 /docs/yao-api-plus：页面、静态资源与内部数据接口统一位于该路径下
 
 开发期也可作为模块运行：
 
@@ -17,6 +18,8 @@ import importlib
 import os
 import sys
 from typing import Any, Dict, List, Optional
+
+from .paths import DEFAULT_MOUNT_PATH
 
 
 def _import_app(import_str: str) -> Any:
@@ -59,15 +62,15 @@ def parse_aggregation(items: Optional[List[str]]) -> Optional[List[Dict[str, str
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="yao-api-plus-serve",
-        description="为 ASGI 应用一键挂载 yao-api-plus 文档（默认挂载到 /docs/yao-api）",
+        description=f"为 ASGI 应用一键挂载 yao-api-plus 文档（默认挂载到 {DEFAULT_MOUNT_PATH}）",
     )
     p.add_argument("--app", required=True, help="应用导入字符串，如 myapp:app")
     p.add_argument("--host", default="0.0.0.0", help="监听地址（默认 0.0.0.0）")
     p.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
     p.add_argument(
         "--mount-path",
-        default="/docs/yao-api",
-        help="文档挂载路径（默认 /docs/yao-api）",
+        default=DEFAULT_MOUNT_PATH,
+        help=f"文档挂载路径（默认 {DEFAULT_MOUNT_PATH}；页面、静态资源与内部数据接口统一位于该路径下）",
     )
     p.add_argument(
         "--openapi-url",
@@ -118,7 +121,8 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     aggregation = parse_aggregation(args.aggregation)
 
-    YaoAPI(
+    # 保留实例以读取规范化后的挂载路径（允许用户传入带 / 不带末尾斜杠的写法）
+    yao = YaoAPI(
         app,
         mount_path=args.mount_path,
         frontend_dist=args.dist,
@@ -137,7 +141,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     except ImportError:
         raise SystemExit("需要 uvicorn 才能启动服务，请先 `pip install uvicorn`")
 
-    print(f"yao-api-plus 文档已挂载到 http://{args.host}:{args.port}{args.mount_path}")
+    print(f"yao-api-plus 文档已挂载到 http://{args.host}:{args.port}{yao.mount_path}/")
     if args.doc_password:
         print("⚠️ 文档已开启密码保护，访问时需输入密码。")
     uvicorn.run(app, host=args.host, port=args.port, reload=args.reload)

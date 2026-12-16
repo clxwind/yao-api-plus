@@ -88,7 +88,7 @@ def _version_exists_on_pypi(name: str, version: str) -> bool | None:
 
 
 def _rebuild_ui() -> None:
-    print("[publish] 重新构建前端（base=/docs/yao-api/）...")
+    print("[publish] 重新构建前端（相对 base ./，可挂载到任意路径）...")
     frontend = ROOT / "frontend"
     if not (frontend / "package.json").exists():
         sys.exit("[publish] 未找到 frontend/package.json，无法重建前端。")

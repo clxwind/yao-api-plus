@@ -3,7 +3,7 @@
 #
 # 用法：
 #   docker compose up --build
-#   访问 http://localhost:8000/docs/yao-api
+#   访问 http://localhost:8000/docs/yao-api-plus/
 services:
   # 被聚合的第二个服务（仅暴露内网端口）
   user-svc:

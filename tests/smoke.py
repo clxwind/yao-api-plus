@@ -4,8 +4,8 @@
     uv run python tests/smoke.py
 
 覆盖：
-- SPA 挂载（/docs/yao-api/ 返回 200）
-- 鉴权状态接口（/yao-api/auth.json）
+- SPA 挂载（默认 /docs/yao-api-plus/ 返回 200；页面、静态资源与数据接口统一位于挂载路径下）
+- 鉴权状态接口（/docs/yao-api-plus/auth.json）
 - 文档密码保护（无凭证 401，带 Basic 凭证 200）
 - 配置下发（doc_password 仅下发布尔）
 - 聚合逻辑（merge_specs 合并 paths/components/tags）
@@ -25,7 +25,6 @@ def _make_app(doc_password=None, doc_username=None, frontend_dist=None, aggregat
     app = FastAPI(title="冒烟测试服务")
     YaoAPI(
         app,
-        mount_path="/docs/yao-api",
         frontend_dist=frontend_dist,
         title="冒烟 API",
         group_order=["订单", "用户"],
@@ -45,14 +44,14 @@ def _basic(password: str, user: str = "admin") -> str:
 
 def test_mount_serves_spa():
     client = TestClient(_make_app())
-    r = client.get("/docs/yao-api/")
+    r = client.get("/docs/yao-api-plus/")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
 
 
 def test_auth_status_public():
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
-    r = client.get("/yao-api/auth.json")
+    r = client.get("/docs/yao-api-plus/auth.json")
     assert r.status_code == 200
     assert r.json()["required"] is True
     assert r.json()["type"] == "basic"
@@ -61,11 +60,11 @@ def test_auth_status_public():
 def test_openapi_requires_password():
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
     # 无凭证 → 401
-    assert client.get("/yao-api/openapi.json").status_code == 401
+    assert client.get("/docs/yao-api-plus/openapi.json").status_code == 401
     # 错误密码 → 401
-    assert client.get("/yao-api/openapi.json", headers={"Authorization": _basic("wrong")}).status_code == 401
+    assert client.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("wrong")}).status_code == 401
     # 正确密码 → 200
-    r = client.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = client.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200
     assert "paths" in r.json()
 
@@ -73,8 +72,8 @@ def test_openapi_requires_password():
 def test_auth_rate_limit_returns_429():
     # 阈值=2：首次失败 401，第二次失败触发 429（验证限速已接入数据接口）
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123", max_auth_failures=2))
-    assert client.get("/yao-api/openapi.json").status_code == 401  # 记一次失败，未达阈值
-    r = client.get("/yao-api/openapi.json")
+    assert client.get("/docs/yao-api-plus/openapi.json").status_code == 401  # 记一次失败，未达阈值
+    r = client.get("/docs/yao-api-plus/openapi.json")
     assert r.status_code == 429  # 第二次失败已达阈值
     assert r.headers.get("Retry-After") == "60"
     # 数据接口带基础安全头
@@ -84,10 +83,10 @@ def test_auth_rate_limit_returns_429():
 def test_auth_rate_limit_blocks_even_with_correct_credentials():
     """达到阈值后下一次请求即 429，且封禁期间即使凭证正确也必须 429（先判封禁再校验，防爆破）。"""
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123", max_auth_failures=2))
-    assert client.get("/yao-api/openapi.json").status_code == 401
-    assert client.get("/yao-api/openapi.json").status_code == 429  # 第二次失败达到阈值，本次即封禁
+    assert client.get("/docs/yao-api-plus/openapi.json").status_code == 401
+    assert client.get("/docs/yao-api-plus/openapi.json").status_code == 429  # 第二次失败达到阈值，本次即封禁
     # 正确凭证也应被拒绝
-    r = client.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = client.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 429
     assert r.headers.get("Retry-After") == "60"
 
@@ -95,7 +94,7 @@ def test_auth_rate_limit_blocks_even_with_correct_credentials():
 def test_data_endpoints_are_not_cacheable():
     """受保护的数据接口返回 Cache-Control: no-store，避免鉴权撤销后从浏览器缓存读取。"""
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
-    for path in ("/yao-api/openapi.json", "/yao-api/config.json"):
+    for path in ("/docs/yao-api-plus/openapi.json", "/docs/yao-api-plus/config.json"):
         r = client.get(path, headers={"Authorization": _basic("yao123")})
         assert r.status_code == 200
         assert r.headers.get("Cache-Control") == "no-store"
@@ -103,7 +102,7 @@ def test_data_endpoints_are_not_cacheable():
 
 def test_spa_security_headers():
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
-    r = client.get("/docs/yao-api/")
+    r = client.get("/docs/yao-api-plus/")
     assert r.status_code == 200
     assert r.headers.get("X-Content-Type-Options") == "nosniff"
     assert "Content-Security-Policy" in r.headers
@@ -111,7 +110,7 @@ def test_spa_security_headers():
 
 def test_config_password_flag_only():
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
-    r = client.get("/yao-api/config.json", headers={"Authorization": _basic("yao123")})
+    r = client.get("/docs/yao-api-plus/config.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200
     cfg = r.json()
     # 仅下发 auth_enabled 布尔标记，绝不出现明文密码
@@ -123,8 +122,8 @@ def test_config_password_flag_only():
 
 def test_no_password_open():
     client = TestClient(_make_app(doc_password=None))
-    assert client.get("/yao-api/auth.json").json()["required"] is False
-    assert client.get("/yao-api/openapi.json").status_code == 200
+    assert client.get("/docs/yao-api-plus/auth.json").json()["required"] is False
+    assert client.get("/docs/yao-api-plus/openapi.json").status_code == 200
 
 
 def test_merge_specs():
@@ -149,12 +148,12 @@ def test_merge_specs():
 
 
 def test_internal_routes_filtered_out():
-    # yao-api-plus 自身路由（/yao-api/auth.json 等）不应进入面向用户的 spec
+    # yao-api-plus 自身路由（挂载路径下的内部数据接口）不应进入面向用户的 spec
     client = TestClient(_make_app(doc_username="admin", doc_password="yao123"))
-    r = client.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = client.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200
     paths = r.json().get("paths", {})
-    assert not any(k.startswith("/yao-api/") for k in paths), f"内部路由泄漏: {list(paths)}"
+    assert not any(k.startswith("/docs/yao-api-plus") for k in paths), f"内部路由泄漏: {list(paths)}"
 
 
 if __name__ == "__main__":

@@ -36,17 +36,17 @@ def test_flask_adapter():
     YaoFlask(app, frontend_dist=DIST, spec=SPEC, auth_username="admin", doc_password="yao123")
     c = app.test_client()
 
-    assert c.get("/yao-api/auth.json").get_json()["required"] is True
+    assert c.get("/docs/yao-api-plus/auth.json").get_json()["required"] is True
     # 无凭证 → 401
-    assert c.get("/yao-api/openapi.json").status_code == 401
+    assert c.get("/docs/yao-api-plus/openapi.json").status_code == 401
     # 正确凭证 → 200
-    r = c.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = c.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.status_code == 200
     assert r.get_json()["paths"] == {"/x": {"get": {}}}
-    # SPA 挂载
-    assert c.get("/docs/yao-api/").status_code == 200
+    # SPA 挂载（页面、静态资源与数据接口统一位于挂载路径下）
+    assert c.get("/docs/yao-api-plus/").status_code == 200
     # 数据接口不缓存
-    r = c.get("/yao-api/openapi.json", headers={"Authorization": _basic("yao123")})
+    r = c.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.headers.get("Cache-Control") == "no-store"
 
 
@@ -122,8 +122,8 @@ def test_django_adapter_views():
     req.META = {"HTTP_AUTHORIZATION": _basic("yao123")}
     assert yao2.openapi_view(req).status_code == 429
 
-    # urlpatterns 数量
-    assert len(yao.urlpatterns) == 5
+    # urlpatterns：3 个数据接口 + 无斜杠重定向 + 页面根 + 静态文件
+    assert len(yao.urlpatterns) == 6
 
 
 if __name__ == "__main__":

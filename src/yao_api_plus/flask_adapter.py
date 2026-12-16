@@ -2,7 +2,11 @@
 
 Flask 没有 ``app.openapi()``，因此由调用方通过 ``spec``（OpenAPI 字典）或
 ``openapi_url``（拉取地址）提供主 spec。其余能力与 FastAPI 版一致：
-挂载 SPA、``/yao-api/*`` 数据接口、Basic 文档密码鉴权、可选聚合。
+挂载 SPA、内部数据接口、Basic 文档密码鉴权、可选聚合。
+
+路径契约：页面 ``{mount_path}/``、静态资源 ``{mount_path}/assets/*`` 与内部数据接口
+``{mount_path}/{auth,openapi,config}.json`` 统一位于同一挂载路径下；无末尾斜杠访问页面时
+由 Werkzeug 重定向到带斜杠地址（保留查询参数与 SCRIPT_NAME 前缀）。
 
 用法：
 
@@ -10,8 +14,8 @@ Flask 没有 ``app.openapi()``，因此由调用方通过 ``spec``（OpenAPI 字
     from yao_api_plus import YaoFlask
 
     app = Flask(__name__)
-    YaoFlask(app, frontend_dist="frontend/dist", spec=my_openapi_dict,
-             doc_password="yao123")
+    YaoFlask(app, spec=my_openapi_dict, auth_username="admin", doc_password="yao123")
+    # 自定义挂载路径：YaoFlask(app, mount_path="/api-reference", spec=...)
 """
 
 from __future__ import annotations
@@ -26,6 +30,14 @@ from flask import Blueprint, Response, request, send_from_directory
 from .aggregate import fetch_remote_specs, merge_specs
 from .auth import AuthRateLimiter, parse_basic
 from .config import build_config
+from .paths import (
+    DEFAULT_MOUNT_PATH,
+    conflicts_with,
+    data_file_path,
+    format_conflicts,
+    internal_route_paths,
+    normalize_mount_path,
+)
 from .security import apply_to
 from .spec import normalize_openapi
 
@@ -34,7 +46,7 @@ class YaoFlask:
     def __init__(
         self,
         flask_app: Any,
-        mount_path: str = "/docs/yao-api",
+        mount_path: str = DEFAULT_MOUNT_PATH,
         frontend_dist: Optional[str] = None,
         spec: Optional[Dict[str, Any]] = None,
         openapi_url: Optional[str] = None,
@@ -48,7 +60,7 @@ class YaoFlask:
         auth_rate_limit: bool = True,
         max_auth_failures: int = 50,
     ) -> None:
-        self.mount_path = mount_path.rstrip("/") or "/"
+        self.mount_path = normalize_mount_path(mount_path)
         self.doc_password = doc_password
         self.auth_username = auth_username
         # 鉴权仅在用户名与密码都设置时启用
@@ -69,9 +81,11 @@ class YaoFlask:
         self.custom_docs = self._load_custom_docs(custom_docs or [])
         self._spec = self._build_spec(spec, openapi_url, aggregation)
 
+        mp = self.mount_path
+        self._check_route_conflicts(flask_app)
         bp = Blueprint("yao_docs", __name__, url_prefix=None)
 
-        @bp.route("/yao-api/auth.json")
+        @bp.route(data_file_path(mp, "auth.json"))
         def auth_view():
             resp = Response(
                 json.dumps({"required": self.auth_enabled, "type": "basic"}),
@@ -80,7 +94,7 @@ class YaoFlask:
             apply_to(resp.headers)
             return resp
 
-        @bp.route("/yao-api/openapi.json")
+        @bp.route(data_file_path(mp, "openapi.json"))
         def openapi_view():
             forbidden = self._require_auth()
             if forbidden is not None:
@@ -90,7 +104,7 @@ class YaoFlask:
             resp.headers.setdefault("Cache-Control", "no-store")
             return resp
 
-        @bp.route("/yao-api/config.json")
+        @bp.route(data_file_path(mp, "config.json"))
         def config_view():
             forbidden = self._require_auth()
             if forbidden is not None:
@@ -100,8 +114,9 @@ class YaoFlask:
             resp.headers.setdefault("Cache-Control", "no-store")
             return resp
 
-        @bp.route(f"{self.mount_path}/")
-        @bp.route(f"{self.mount_path}/<path:filename>")
+        # 页面与静态资源：精确的数据接口规则优先于 <path:filename>（Werkzeug 按规则特异性匹配）
+        @bp.route(f"{mp}/")
+        @bp.route(f"{mp}/<path:filename>")
         def ui_view(filename: str = ""):
             filename = filename or "index.html"
             target = self.dist / filename
@@ -116,6 +131,22 @@ class YaoFlask:
         flask_app.register_blueprint(bp)
 
     # ------------------------------------------------------------------ #
+    def _check_route_conflicts(self, flask_app: Any) -> None:
+        """注册前检查 url_map 中已有的冲突规则；冲突时明确报错而非静默覆盖。"""
+        conflicts: List[str] = []
+        for rule in flask_app.url_map.iter_rules():
+            raw = rule.rule
+            # 含转换器的规则可能吞掉挂载路径：以首个转换器之前的字面量作为前缀判断
+            container = "<" in raw
+            literal = raw.split("<", 1)[0]
+            probe = literal if container else raw
+            if container and not self.mount_path.startswith(literal):
+                continue
+            if conflicts_with(probe.rstrip("/"), self.mount_path, container=container):
+                conflicts.append(raw)
+        if conflicts:
+            raise ValueError(format_conflicts(self.mount_path, conflicts))
+
     def _resolve_dist(self, frontend_dist: Optional[str]) -> Path:
         if frontend_dist:
             p = Path(frontend_dist)
@@ -150,7 +181,8 @@ class YaoFlask:
         if aggregation:
             remotes = fetch_remote_specs(aggregation)
             primary = merge_specs(primary, remotes)
-        return normalize_openapi(primary)
+        # spec 由调用方提供：仅精确剔除工具自身注册的数据接口路径，不按前缀剔除业务接口
+        return normalize_openapi(primary, internal_paths=internal_route_paths(self.mount_path))
 
     def _require_auth(self):
         """先判断是否已被限速封禁，再校验凭证；封禁期间即使凭证正确也拒绝（防爆破）。"""

@@ -2,9 +2,12 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
-// 生产构建配置：挂载到 /docs/yao-api 子路径。
-// - publicDir: false —— public/yao-api/* 仅为开发服务器（npm run dev）提供 Mock，
-//   生产包由后端 /yao-api/* 动态提供数据，不应把 Mock 复制进发布产物；
+// 生产构建配置：相对 base（./）。
+// - base './'：index.html 中的 JS / CSS / favicon 等资源均使用相对路径，同一份产物可挂载到
+//   任意 mount_path（默认 /docs/yao-api-plus，也可自定义如 /api-reference），无需重新构建；
+// - 内部数据接口（openapi.json / config.json / auth.json）由前端按文档页面 URL 解析
+//   （见 src/api/openapi.ts），同样不依赖构建期路径；
+// - publicDir: false —— public/ 下的 Mock 仅供开发服务器使用，不复制进发布产物；
 // - emptyOutDir: true —— 每次构建清空 dist，避免历史 hash 文件堆积后被 sync 进 wheel。
 export default defineConfig({
   plugins: [vue()],
@@ -14,7 +17,7 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
-  base: '/docs/yao-api/',
+  base: './',
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -1,16 +1,17 @@
 """Django 适配器（基础可用版）。
 
 Django 同样没有 ``app.openapi()``，由调用方通过 ``spec`` 或 ``openapi_url``
-提供主 spec。本适配器提供视图与 URLConf，把 SPA 挂载到 ``/docs/yao-api``，
-``/yao-api/*`` 提供数据接口并支持 Basic 文档密码。生产环境建议静态文件交由
+提供主 spec。本适配器提供视图与 URLConf，把 SPA 挂载到 ``mount_path``（默认
+``/docs/yao-api-plus``），内部数据接口 ``{mount_path}/{auth,openapi,config}.json``
+与页面、静态资源位于同一挂载路径下，并支持 Basic 文档密码。生产环境建议静态文件交由
 WhiteNoise / nginx 托管，这里仅做开发/演示可用的简单文件服务。
 
 用法（urls.py）：
 
     from yao_api_plus import YaoDjango
-    yao = YaoDjango(frontend_dist="frontend/dist", spec=my_openapi_dict,
-                    doc_password="yao123")
+    yao = YaoDjango(spec=my_openapi_dict, doc_password="yao123")
     urlpatterns = [path("", include(yao.urlpatterns))]
+    # 自定义挂载路径：YaoDjango(mount_path="/api-reference", spec=...)
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import Any, Dict, List, Optional
 from .aggregate import fetch_remote_specs, merge_specs
 from .auth import AuthRateLimiter, parse_basic
 from .config import build_config
+from .paths import DEFAULT_MOUNT_PATH, data_file_path, internal_route_paths, normalize_mount_path
 from .security import apply_to
 from .spec import normalize_openapi
 
@@ -29,7 +31,7 @@ from .spec import normalize_openapi
 class YaoDjango:
     def __init__(
         self,
-        mount_path: str = "/docs/yao-api",
+        mount_path: str = DEFAULT_MOUNT_PATH,
         frontend_dist: Optional[str] = None,
         spec: Optional[Dict[str, Any]] = None,
         openapi_url: Optional[str] = None,
@@ -43,7 +45,7 @@ class YaoDjango:
         auth_rate_limit: bool = True,
         max_auth_failures: int = 50,
     ) -> None:
-        self.mount_path = mount_path.rstrip("/") or "/"
+        self.mount_path = normalize_mount_path(mount_path)
         self.doc_password = doc_password
         self.auth_username = auth_username
         # 鉴权仅在用户名与密码都设置时启用
@@ -101,7 +103,8 @@ class YaoDjango:
         if aggregation:
             remotes = fetch_remote_specs(aggregation)
             primary = merge_specs(primary, remotes)
-        return normalize_openapi(primary)
+        # spec 由调用方提供：仅精确剔除工具自身注册的数据接口路径，不按前缀剔除业务接口
+        return normalize_openapi(primary, internal_paths=internal_route_paths(self.mount_path))
 
     # ------------------------------------------------------------------ #
     # Django 视图
@@ -188,6 +191,17 @@ class YaoDjango:
         resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
+    def redirect_to_slash(self, request):
+        """无末尾斜杠访问页面时重定向到带斜杠地址，保留查询参数与脚本前缀（SCRIPT_NAME）。"""
+        from django.http import HttpResponseRedirect
+        from django.urls import get_script_prefix
+
+        query = request.META.get("QUERY_STRING", "")
+        location = get_script_prefix() + self.mount_path.lstrip("/") + "/"
+        if query:
+            location += "?" + query
+        return HttpResponseRedirect(location)
+
     def ui_view(self, request, filename: str = ""):
         from django.http import FileResponse, Http404
 
@@ -209,13 +223,23 @@ class YaoDjango:
     # ------------------------------------------------------------------ #
     @property
     def urlpatterns(self):
+        """按匹配顺序排列：数据接口（精确）→ 无斜杠重定向 → 页面 / 静态资源（前缀）。"""
         from django.urls import path
 
-        mp = self.mount_path
+        mp = self.mount_path.lstrip("/")
         return [
-            path("yao-api/auth.json", self.auth_view, name="yao-api_auth"),
-            path("yao-api/openapi.json", self.openapi_view, name="yao-api_openapi"),
-            path("yao-api/config.json", self.config_view, name="yao-api_config"),
-            path(f"{mp.lstrip('/')}/", self.ui_view, name="yao_ui_root"),
-            path(f"{mp.lstrip('/')}/<path:filename>", self.ui_view, name="yao_ui"),
+            path(data_file_path(self.mount_path, "auth.json").lstrip("/"), self.auth_view, name="yao_docs_auth"),
+            path(
+                data_file_path(self.mount_path, "openapi.json").lstrip("/"),
+                self.openapi_view,
+                name="yao_docs_openapi",
+            ),
+            path(
+                data_file_path(self.mount_path, "config.json").lstrip("/"),
+                self.config_view,
+                name="yao_docs_config",
+            ),
+            path(mp, self.redirect_to_slash, name="yao_docs_redirect"),
+            path(f"{mp}/", self.ui_view, name="yao_ui_root"),
+            path(f"{mp}/<path:filename>", self.ui_view, name="yao_ui"),
         ]

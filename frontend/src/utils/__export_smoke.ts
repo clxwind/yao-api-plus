@@ -1,6 +1,6 @@
 import { buildFullMarkdown, buildEndpointMarkdown, markdownToHtml } from './export-md'
 import { normalizeSpec } from '../utils/openapi-normalize'
-import specData from '../../public/yao-api/openapi.json'
+import specData from '../../public/openapi.json'
 
 const groups = normalizeSpec(specData as any, {})
 const md = buildFullMarkdown(groups, specData as any, {})

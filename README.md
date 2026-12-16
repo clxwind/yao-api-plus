@@ -15,7 +15,7 @@ yao-api-plus 把 Knife4j 那套「本土化、开箱即用」的 API 文档体�
 ## 特性
 
 - 一行接入：FastAPI / Flask / Django 应用零改造业务代码即获本土化文档
-- 挂载自研前端 SPA 到任意子路径（默认 `/docs/yao-api`）；浏览器标签页标题跟随业务系统的文档标题
+- 挂载自研前端 SPA 到任意子路径（默认 `/docs/yao-api-plus`）：文档页面、静态资源与内部数据接口统一位于同一挂载路径下，同一份内置前端无需重新构建即可挂到任意路径；浏览器标签页标题跟随业务系统的文档标题
 - 登录鉴权（可选）：`doc_username` 与 `doc_password` **成对设置**才开启；启用后前端先展示登录页，凭证正确才加载接口数据。二者任一为空则文档完全公开（无默认用户名）
 - 多服务聚合：合并多个 OpenAPI 到统一入口
 - 文档展示：请求参数按 Path / Query / Header / Cookie / 请求体分组；DTO 递归字段树（数组 / 字典 / 组合 Schema / `$ref` / 递归模型）；约束可读化（范围合并、排他边界、原始关键字悬停查看）；请求 / 响应示例 JSON 高亮并区分「OpenAPI 声明 / 自动生成 / 无法生成」
@@ -57,14 +57,43 @@ pip install "dist/yao_api_plus-0.2.1-py3-none-any.whl[flask,django]"
 ```bash
 cd frontend
 npm ci
-npm run build:docs   # 仅在自定义前端时才需要（base 已固为 /docs/yao-api/）
+npm run build:docs   # 仅在自定义前端时才需要（相对 base ./，产物可挂载到任意 mount_path）
 ```
 
 ### 从原 yao-api 迁移
 
 - Python 导入：`from yao_api import YaoAPI` → `from yao_api_plus import YaoAPI`（`YaoFlask` / `YaoDjango` / `order` 同理）；类名、函数签名、集成方式与功能行为不变。
 - CLI：`yao-api-serve` → `yao-api-plus-serve`（参数不变）。**不保留**旧导入路径与旧命令的兼容别名，请一并卸载原 `yao-api` 包以免两者同时挂载。
-- 前后端契约路径**未变**：`/docs/yao-api/`（默认挂载）、`/yao-api/openapi.json`、`/yao-api/config.json`、`/yao-api/auth.json`、`x-yao-api-order` 扩展键，无需修改前端代理、网关规则或已声明的排序注解。
+- 访问路径已统一为挂载路径体系（见下文「路径契约」）：默认页面为 `/docs/yao-api-plus/`，内部数据接口位于同一挂载路径下，原 `/yao-api/*` 前缀不再使用；反向代理 / 网关白名单需同步放行新路径。`x-yao-api-order` 排序扩展键保持不变。
+
+### 从 0.2.1 升级（路径契约变更）
+
+| 0.2.1 | 现在 |
+| --- | --- |
+| 页面 `/docs/yao-api/`，数据接口 `/yao-api/*.json` | 页面、静态资源与数据接口统一位于 `mount_path` 下，默认 `/docs/yao-api-plus/` |
+| 自定义 `mount_path` 需重新构建前端并传 `frontend_dist` | 内置前端采用相对路径，自定义 `mount_path` 直接可用，无需重新构建 |
+| 自行构建并传入 `frontend_dist` 的自定义前端 | 需用相对 base（`./`）重新构建，旧的绝对 base 产物在非 `/docs/yao-api/` 路径下会白屏 |
+
+- 升级后默认访问地址变为 `/docs/yao-api-plus/`；如需保持旧页面地址可显式设置 `mount_path="/docs/yao-api"`，但数据接口仍迁移至 `/docs/yao-api/*.json`（不再提供 `/yao-api/*` 兼容别名）。
+- 前端代理、网关白名单、书签与自动化脚本若引用了 `/yao-api/openapi.json` 等旧地址，请改为 `{mount_path}/openapi.json`。
+
+### 路径契约
+
+`mount_path` 是文档工具**独占的路由命名空间**：其下的全部子路径由文档工具接管（页面、静态资源与内部数据接口），业务路由不应注册在该路径之下——初始化时已存在的冲突路由会直接报错，初始化后才注册到该路径下的业务路由将被文档静态挂载覆盖而无法访问（日志会给出警告）。
+
+```text
+{mount_path}/                      文档页面（无末尾斜杠访问时 307/308 重定向到此，保留查询参数）
+{mount_path}/assets/*              内置前端静态资源（JS / CSS / favicon，相对路径引用）
+{mount_path}/auth.json             是否需要登录（公开）
+{mount_path}/openapi.json          聚合后的 OpenAPI 文档（受文档密码保护）
+{mount_path}/config.json           文档配置（受文档密码保护）
+```
+
+- `mount_path` 允许有无末尾斜杠；拒绝根路径 `/`、完整 URL、查询参数 / 片段、空白、`..` 等存在安全歧义的写法（抛出 `ValueError`）。
+- 挂载前检测宿主应用中与 `mount_path` 冲突的已有路由（位于其下，或会吞掉它的父级子应用挂载），冲突时明确报错而非静默覆盖。
+- OpenAPI 文档只精确剔除文档工具自身注册的三个内部数据接口（FastAPI 下它们本身以 `include_in_schema=False` 注册），不按前缀过滤：业务接口即使位于挂载路径之下或旧前缀 `/yao-api/` 下也不会被删除。若业务路由在 `YaoAPI(...)` 之后才注册且位于挂载路径之下，它会被文档静态挂载覆盖而无法访问，日志会给出警告（Flask / Django 的匹配规则不受此影响或取决于 URL 配置顺序）。
+- 宿主应用自身的 `/docs`、`/redoc`、`/openapi.json` 等原生文档路由不受影响；`openapi_url` 参数仅用于指明宿主 OpenAPI 文档地址。
+- 与原版 yao-api 的默认路由不再冲突（原版占用 `/yao-api/*`）；多实例同进程共存的认证与存储隔离留待后续版本验证。
 
 ## 用法（FastAPI）
 
@@ -76,7 +105,7 @@ app = FastAPI(title="订单服务")
 
 YaoAPI(
     app,
-    mount_path="/docs/yao-api",
+    mount_path="/docs/yao-api-plus",   # 可省略；自定义挂载路径如 mount_path="/api-reference"
     title="订单服务 API",
     description="订单、支付、用户相关接口文档",
     version="1.0.0",
@@ -87,7 +116,7 @@ YaoAPI(
 )
 ```
 
-启动后访问 `http://localhost:8000/docs/yao-api`：若成对设置了 `doc_username` 与 `doc_password`，会先进入登录页，输入正确凭证后才加载接口数据；二者任一为空则文档直接公开（无默认用户名）。
+启动后访问 `http://localhost:8000/docs/yao-api-plus/`（自定义挂载路径时相应变化）：若成对设置了 `doc_username` 与 `doc_password`，会先进入登录页，输入正确凭证后才加载接口数据；二者任一为空则文档直接公开（无默认用户名）。
 
 ## 用法（Flask）
 
@@ -119,8 +148,8 @@ urlpatterns = [path("", include(yao.urlpatterns))]
 # 给任意 FastAPI/Starlette 应用挂文档（--app 为 'module:attr'）
 yao-api-plus-serve --app myapp:app --port 8000
 
-# 开启文档密码、自定义挂载路径与分组顺序
-yao-api-plus-serve --app myapp:app --mount-path /docs --doc-password secret \
+# 开启文档密码、自定义挂载路径（页面、静态资源与数据接口统一位于该路径下）与分组顺序
+yao-api-plus-serve --app myapp:app --mount-path /api-reference --doc-password secret \
           --group-order 订单,支付,用户 --title "我的 API"
 
 # 指定自定义前端构建产物
@@ -134,7 +163,7 @@ yao-api-plus-serve --app myapp:app --dist ./frontend/dist
 | `--app` | 必填 | 应用导入字符串，如 `myapp:app` |
 | `--host` | `0.0.0.0` | 监听地址 |
 | `--port` | `8000` | 监听端口 |
-| `--mount-path` | `/docs/yao-api` | 文档挂载路径 |
+| `--mount-path` | `/docs/yao-api-plus` | 文档挂载路径（页面、静态资源与内部数据接口统一位于该路径下） |
 | `--openapi-url` | `/openapi.json` | 应用原生 OpenAPI 地址 |
 | `--title` | 取应用 title | 文档标题 |
 | `--description` | 取应用 description | 文档简介，主页显示 |
@@ -167,13 +196,13 @@ uv sync
 **Windows PowerShell：**
 
 ```powershell
-# 启动 CLI 演示应用（使用包内置前端，访问 http://localhost:8000/docs/yao-api）
+# 启动 CLI 演示应用（使用包内置前端，访问 http://localhost:8000/docs/yao-api-plus/）
 uv run yao-api-plus-serve --app example.cli_demo:app --port 8000
 
 # 或启动自带配置的演示应用（需先构建 frontend/dist）
 uv run python run_example.py
 
-# 前端独立开发（默认使用 public/yao-api/* Mock，访问 http://localhost:5173）
+# 前端独立开发（默认使用 public/*.json Mock，访问 http://localhost:5173/docs/yao-api-plus/）
 Set-Location frontend
 npm ci
 npm run dev
@@ -186,13 +215,13 @@ npm run dev
 **Linux / macOS：**
 
 ```bash
-# 启动 CLI 演示应用（使用包内置前端，访问 http://localhost:8000/docs/yao-api）
+# 启动 CLI 演示应用（使用包内置前端，访问 http://localhost:8000/docs/yao-api-plus/）
 uv run yao-api-plus-serve --app example.cli_demo:app --port 8000
 
 # 或启动自带配置的演示应用（需先构建 frontend/dist）
 uv run python run_example.py
 
-# 前端独立开发（默认使用 public/yao-api/* Mock，访问 http://localhost:5173）
+# 前端独立开发（默认使用 public/*.json Mock，访问 http://localhost:5173/docs/yao-api-plus/）
 cd frontend && npm ci && npm run dev
 
 # 前端联调本地后端（http://localhost:8000）
@@ -245,7 +274,7 @@ uv run python scripts/publish.py --dry-run
 ### Docker（推荐）
 
 ```bash
-# 构建并运行官方示例（文档挂在 /docs/yao-api）
+# 构建并运行官方示例（文档挂在 /docs/yao-api-plus/）
 docker build -t yao-api-plus .
 docker run -p 8000:8000 yao-api-plus
 
@@ -260,7 +289,7 @@ docker run -p 8000:8000 yao-api-plus \
 
 ```bash
 docker compose up --build
-# 访问 http://localhost:8000/docs/yao-api
+# 访问 http://localhost:8000/docs/yao-api-plus/
 ```
 
 ### 反向代理（必须前置 HTTPS）
@@ -291,7 +320,7 @@ server {
 - **成对鉴权**：`doc_username` 与 `doc_password` 必须**同时设置**才开启登录；任一为空文档完全公开，且无默认用户名。
 - **密码不下发**：前端只拿到 `auth_enabled` 布尔，明文密码绝不出现在 `config.json`；校验用恒定时间比较。
 - **失败限速（防爆破）**：同一客户端 IP 在 60s 窗口内失败次数达到阈值（默认 50）后，该 IP 的请求**无论凭证是否正确**均返回 `429`（先判封禁再校验）；过期记录自动清理。多实例部署各实例独立计数，需自行替换为 Redis 等共享存储；可通过 `auth_rate_limit=False` 关闭。
-- **受保护资源不缓存**：`/yao-api/openapi.json`、`/yao-api/config.json` 返回 `Cache-Control: no-store`（三个适配器一致），鉴权撤销后不会从浏览器缓存读取。
+- **受保护资源不缓存**：`{mount_path}/openapi.json`、`{mount_path}/config.json` 返回 `Cache-Control: no-store`（三个适配器一致），鉴权撤销后不会从浏览器缓存读取。
 - **静态资源路径安全**：FastAPI/Flask 使用框架自带的安全静态文件服务；Django 适配器对解析后的真实路径做目录内校验，拒绝 `../`、绝对路径与符号链接逃逸。
 - **前端渲染**：OpenAPI 描述 / Markdown 经 markdown-it 渲染且禁用原始 HTML；`info.contact/license/termsOfService` 仅放行 http(s)/mailto 链接（`javascript:`、`data:` 等降级为纯文本）；示例高亮以文本节点渲染，不使用 `innerHTML`；导出 HTML / 打印 PDF 同样禁用原始 HTML 并转义标题。
 - **敏感值展示**：全局 Authorization / API Key 等在调试区仅显示「继承全局（已设置）」，不回显凭证值；演示回显接口对敏感 Header 仅返回掩码。
@@ -300,7 +329,7 @@ server {
 ### 部署时必须注意的边界
 
 - **必须 HTTPS**：文档登录为 HTTP Basic，明文传输；任何对外服务都要在 nginx 等反代终止 TLS。
-- **宿主应用原生文档不受保护**：yao-api-plus 的密码只保护 `/yao-api/*` 数据接口与文档页，宿主 FastAPI 自带的 `/openapi.json`、`/docs`、`/redoc` 仍然公开。生产环境请关闭原生文档：`FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`。
+- **宿主应用原生文档不受保护**：yao-api-plus 的密码只保护挂载路径下的数据接口与文档页，宿主 FastAPI 自带的 `/openapi.json`、`/docs`、`/redoc` 仍然公开。生产环境请关闭原生文档：`FastAPI(docs_url=None, redoc_url=None, openapi_url=None)`。
 - **访问限制**：文档密码是「防误访问」级别的轻量保护，不是强认证；请结合网关鉴权 / IP 白名单 / 内网部署。
 - **演示账号**：`example/` 演示应用内置 `admin / yao123`，仅供本地验收，**不要用演示应用对外提供服务**。
 - **全局参数存储**：调试区的全局 Header / Query 明文保存在浏览器 `localStorage`（跨会话保留），请勿在共用设备上保存真实长期凭证；文档登录凭证保存在 `sessionStorage`（关闭标签页即清除）。
@@ -315,7 +344,7 @@ server {
 - `prefixItems` 元组仅展示首元素；`not` / `if-then-else` / `contains` 仅提示查看 Open 原始定义。
 - 调试区无法区分「未填写」与「主动发送空字符串」；不支持「本次禁用全局 Header」；数组型 Query 参数为单输入框。
 - Script 代码生成（cURL / Python / JS）未注入参数与全局 Header；离线导出（Markdown / Word）尚未迁移到统一 Schema 解析层。
-- 内置前端以 `base=/docs/yao-api/` 固定构建；自定义 `mount_path` 需自行 `vite build` 并传入 `frontend_dist`。
+- 同一浏览器源下挂载多个文档实例时，登录凭证（sessionStorage）与全局参数（localStorage）按源共享而非按实例隔离，可能出现凭证串用；多实例隔离、复杂反向代理前缀（`root_path` / `SCRIPT_NAME`）场景将在后续版本验证，详见 `docs/mount-path-research.md`。
 - 开发工具链（vite 5 / vitest 2 / happy-dom 15 / vue-tsc 2）存在需跨大版本升级才能修复的 npm 安全公告，仅影响开发期，不进入发布产物。
 
 完整的 Schema 特性支持矩阵见 [docs/schema-feature-matrix.md](docs/schema-feature-matrix.md)。

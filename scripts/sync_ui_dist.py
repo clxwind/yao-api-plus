@@ -5,6 +5,9 @@
     uv run python scripts/sync_ui_dist.py
 
 CI 的 build job 也会调用本脚本，确保 wheel 内含最新前端产物。
+
+契约：生产构建使用相对 base（./），index.html 中的资源引用必须是 ./assets/ 下的相对路径，
+这样同一份产物可以挂载到任意 mount_path（默认 /docs/yao-api-plus）。
 """
 from __future__ import annotations
 
@@ -28,11 +31,16 @@ def main() -> int:
         print(f"[sync_ui_dist] 构建产物缺少 index.html：{SRC}")
         return 1
     html = index.read_text(encoding="utf-8")
-    refs = re.findall(r'(?:src|href)="(/docs/yao-api/[^"]+)"', html)
+    # 相对 base 契约：只接受 ./assets/ 开头的相对引用（拒绝绝对路径 /docs/... 或 /yao-api/...）
+    refs = re.findall(r'(?:src|href)="(\./[^"]+)"', html)
     if not refs:
-        print("[sync_ui_dist] index.html 未引用任何 /docs/yao-api/ 资源，疑似 base 配置错误")
+        print("[sync_ui_dist] index.html 未引用任何 ./ 相对路径资源，疑似 base 配置错误（应为 './'）")
         return 1
-    missing = [r for r in refs if not (SRC / r.removeprefix("/docs/yao-api/")).is_file()]
+    absolute = re.findall(r'(?:src|href)="(/[^"]+)"', html)
+    if absolute:
+        print(f"[sync_ui_dist] index.html 含绝对路径资源引用（无法挂载到自定义路径）：{absolute}")
+        return 1
+    missing = [r for r in refs if not (SRC / r.removeprefix("./")).is_file()]
     if missing:
         print(f"[sync_ui_dist] index.html 引用的资源不存在：{missing}")
         return 1

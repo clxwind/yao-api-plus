@@ -46,7 +46,7 @@
 ## 常用约定
 
 - **提交与发布**：未得到明确指示前，不执行 `git commit` / `git push` / 打 Tag / 发布 PyPI；不修改已有版本的 Tag 与发行产物。
-- **公开契约**：项目名称、Python 包名、命令行名、默认访问路径、数据接口前缀与排序扩展键属于公开契约，变更前先更新文档与契约测试；不保留未声明的兼容别名。
+- **公开契约**：项目名称、Python 包名、命令行名、路径契约（默认挂载路径 `/docs/yao-api-plus`，页面、静态资源与内部数据接口统一位于 `mount_path` 下）与排序扩展键 `x-yao-api-order` 属于公开契约，变更前先更新文档与契约测试（`tests/test_paths.py`、`frontend/src/utils/__fixtures__/dist-contract.spec.ts`）；不保留未声明的兼容别名。
 - **包结构**：Python 包位于 `src/yao_api_plus/`（标准 src 布局，由 `[tool.setuptools.packages.find] where = ["src"]` 发现）；依赖 `uv sync` 的可编辑安装解析导入，不要用 PYTHONPATH / sys.path 临时补路径掩盖包发现问题。
 - **前端改动**：改完源码后执行 `cd frontend && npm run build:docs`，再用 `uv run python scripts/sync_ui_dist.py` 同步到 `src/yao_api_plus/ui/dist`（wheel 内置前端），否则发行包内的界面仍是旧版。
 - **验证命令**：Python 侧 `uv run ruff check .`、`uv run pytest`、`uv run python tests/smoke.py`；前端 `cd frontend && npm run typecheck && npm test`。按改动范围选择必要项，避免无谓的完整矩阵。

@@ -1,9 +1,8 @@
-"""演示应用挂载路径回归测试。
+"""演示应用挂载路径回归测试（路径契约 Path-01）。
 
-背景：项目更名期间曾把 example/main.py 的 mount_path 误改为 /docs/yao-api-plus，
-导致 `uvicorn example.main:app` 下 /docs/yao-api/ 404、/docs/yao-api-plus/ 白屏
-（内置前端资源以 /docs/yao-api/ 为 base 构建）。本测试锁定契约：
-默认挂载 /docs/yao-api/，数据接口 /yao-api/*，不存在 /docs/yao-api-plus 路由。
+背景：项目曾经历路径体系调整（固定 /docs/yao-api/ + /yao-api/*，再到统一的 /docs/yao-api-plus）。
+本测试锁定当前契约：演示应用挂在 /docs/yao-api-plus/，页面引用的静态资源均为相对路径并能在
+挂载路径下访问，内部数据接口位于同一挂载路径下，不再注册 /yao-api/* 路由，宿主原生文档不受影响。
 """
 
 import re
@@ -20,69 +19,85 @@ import yao_api_plus  # noqa: E402
 
 # 演示应用默认使用「已安装包」的内置前端产物（src 布局下位于 src/yao_api_plus/ui/dist），按包位置定位而非仓库相对路径
 DIST = Path(yao_api_plus.__file__).resolve().parent / "ui" / "dist"
+MOUNT = "/docs/yao-api-plus"
+
+
+def _asset_refs(index_html: str) -> list:
+    return re.findall(r'(?:src|href)="(\./assets/[^\"]+)"', index_html)
 
 
 def test_demo_app_mounts_docs_at_contract_path():
     client = TestClient(demo.app)
-    r = client.get("/docs/yao-api/")
+    r = client.get(f"{MOUNT}/")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert 'id="app"' in r.text
-    # 页面品牌为 yao-api-plus，但资源前缀仍为契约路径 /docs/yao-api/
     assert "<title>yao-api-plus 文档</title>" in r.text
-    assert "/docs/yao-api/assets/" in r.text
-    assert "/docs/yao-api-plus/" not in r.text
+    # 资源引用为相对路径（同一产物可挂任意路径），不存在旧的绝对前缀
+    assert "./assets/" in r.text
+    assert "/docs/yao-api/" not in r.text
+    assert "/yao-api/" not in r.text
 
 
 def test_demo_app_serves_builtin_assets_referenced_by_index():
     client = TestClient(demo.app)
     index = (DIST / "index.html").read_text(encoding="utf-8")
-    refs = re.findall(r'(?:src|href)="(/docs/yao-api/[^"]+)"', index)
-    assert refs, "内置 index.html 未引用 /docs/yao-api/ 资源"
+    refs = _asset_refs(index)
+    assert len(refs) >= 3, "内置 index.html 未引用 ./assets/ 相对资源"
     for ref in refs:
-        resp = client.get(ref)
+        resp = client.get(f"{MOUNT}/{ref[2:]}")
         assert resp.status_code == 200, ref
         ct = resp.headers["content-type"].split(";")[0]
+        ext = "." + ref.rsplit(".", 1)[-1].lower()
         allowed = {
             ".js": ("text/javascript", "application/javascript"),
             ".css": ("text/css",),
             ".svg": ("image/svg+xml",),
         }
-        ext = "." + ref.rsplit(".", 1)[-1].lower()
         assert ext in allowed, f"未知的资源类型：{ref}"
         assert ct in allowed[ext], (ref, ct)
 
 
 def test_demo_app_serves_favicon_under_mount_path_only():
-    """站点图标：随 base 打包在挂载路径下，由 YaoAPI 静态服务提供；
-    不注册 /favicon.ico 等根路径，避免覆盖业务应用自身的 favicon。"""
+    """站点图标：随挂载路径提供，由 YaoAPI 静态服务提供；不注册 /favicon.ico 等根路径。"""
     client = TestClient(demo.app)
     index = (DIST / "index.html").read_text(encoding="utf-8")
-    m = re.search(r'<link[^>]*rel="icon"[^>]*type="image/svg\+xml"[^>]*href="(/docs/yao-api/[^"]+\.svg)"', index)
+    m = re.search(r'<link[^>]*rel="icon"[^>]*type="image/svg\+xml"[^>]*href="(\./assets/[^"]+\.svg)"', index)
     assert m, "内置 index.html 未声明 SVG 站点图标"
-    resp = client.get(m.group(1))
+    resp = client.get(f"{MOUNT}/{m.group(1)[2:]}")
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("image/svg+xml")
-    body = resp.text
-    assert "<svg" in body and "#1677ff" in body
-    # 图标不属于业务应用的根路径：/favicon.ico 不由 yao-api-plus 提供
+    assert "<svg" in resp.text and "#1677ff" in resp.text
     assert client.get("/favicon.ico").status_code == 404
     paths = {getattr(r, "path", "") for r in demo.app.routes}
     assert not any(p in ("/favicon.ico", "/favicon.svg") for p in paths)
 
 
-def test_demo_app_data_endpoints_and_no_plus_routes():
+def test_demo_app_data_endpoints_under_mount_and_no_legacy_routes():
     client = TestClient(demo.app)
-    assert client.get("/yao-api/auth.json").status_code == 200
-    assert client.get("/yao-api/openapi.json").status_code == 401  # 演示应用开启成对鉴权
+    assert client.get(f"{MOUNT}/auth.json").status_code == 200
+    assert client.get(f"{MOUNT}/openapi.json").status_code == 401  # 演示应用开启成对鉴权
+    # 旧版独立数据接口前缀不再由库默认占用
+    for legacy in ("/yao-api/auth.json", "/yao-api/openapi.json", "/yao-api/config.json"):
+        assert client.get(legacy).status_code == 404, legacy
     paths = {getattr(r, "path", "") for r in demo.app.routes}
-    assert not any(p.startswith("/docs/yao-api-plus") for p in paths), sorted(
-        p for p in paths if p.startswith("/docs")
-    )
+    assert not any(p.startswith("/yao-api/") for p in paths), sorted(p for p in paths if "yao-api" in p)
+
+
+def test_demo_app_native_docs_unaffected():
+    """宿主 FastAPI 原生 /docs、/redoc、/openapi.json 不受文档工具影响。"""
+    client = TestClient(demo.app)
+    assert client.get("/docs").status_code == 200
+    assert client.get("/redoc").status_code == 200
+    native = client.get("/openapi.json")
+    assert native.status_code == 200
+    native_paths = native.json()["paths"]
+    # 原生 spec 不混入文档工具的内部数据接口（include_in_schema=False）
+    assert not any(p.startswith(MOUNT) for p in native_paths)
 
 
 def test_demo_source_declares_contract_mount_path():
-    """源码层面锁定：演示应用的 mount_path 必须与内置前端 base 一致。"""
+    """源码层面锁定：演示应用显式使用默认契约路径。"""
     src = Path(demo.__file__).read_text(encoding="utf-8")
     m = re.search(r'mount_path="([^"]+)"', src)
-    assert m and m.group(1) == "/docs/yao-api"
+    assert m and m.group(1) == MOUNT

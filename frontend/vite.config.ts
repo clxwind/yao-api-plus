@@ -2,13 +2,33 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
-// 工程化说明：
-// - `@` 别名指向 src，保持导入路径稳定、可重构。
-// - dev 代理把 `/yao-api` 转发到后端 FastAPI（yao-api-plus 服务层），
-//   未启动后端时由 public/yao-api/* 提供 mock，使前端可独立开发。
-// - 生产构建产物由 yao_api_plus 包挂载到 `/docs/yao-api`。
+// 开发服务器配置：与生产路径契约保持一致。
+// - base 固定为默认挂载路径 /docs/yao-api-plus/，开发页面位于 http://localhost:5173/docs/yao-api-plus/，
+//   前端据此解析内部数据接口地址（src/api/openapi.ts），与生产行为相同；
+// - 仅代理三个内部数据接口到后端 FastAPI（默认 :8000，同一路径，无需重写）；
+//   未设置 VITE_USE_BACKEND=true 时回退到 public/*.json 的 Mock（dev server 在 base 下提供 public 文件），
+//   使前端可独立开发。
+// - 生产构建使用 vite.build.config.mts（相对 base），产物由 yao_api_plus 包挂载到任意 mount_path。
+const DATA_FILES = ['openapi.json', 'config.json', 'auth.json']
+const DATA_PROXY = Object.fromEntries(
+  DATA_FILES.map((file) => [
+    `/docs/yao-api-plus/${file}`,
+    {
+      target: 'http://localhost:8000',
+      changeOrigin: true,
+      bypass(req) {
+        if (process.env.VITE_USE_BACKEND !== 'true') {
+          return req.url
+        }
+        return null
+      }
+    }
+  ])
+)
+
 export default defineConfig({
   plugins: [vue()],
+  base: '/docs/yao-api-plus/',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
@@ -16,20 +36,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/yao-api': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
-        // 默认（未设 VITE_USE_BACKEND=true）回退到 public/yao-api/* 的 mock，
-        // 使前端可脱离后端独立开发；对接真实后端时开启该环境变量。
-        bypass(req) {
-          if (process.env.VITE_USE_BACKEND !== 'true') {
-            return req.url
-          }
-          return null
-        }
-      }
-    }
+    proxy: DATA_PROXY
   },
   build: {
     outDir: 'dist',

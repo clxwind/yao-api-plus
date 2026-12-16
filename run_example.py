@@ -3,7 +3,7 @@
 推荐通过 uv 运行：
     uv run python run_example.py            # 默认 0.0.0.0:8000
     uv run python run_example.py --port 8023
-然后访问 http://localhost:8000/docs/yao-api （文档登录 admin / yao123）
+然后访问 http://localhost:8000/docs/yao-api-plus/ （文档登录 admin / yao123）
 """
 
 import argparse
