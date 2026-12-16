@@ -2,7 +2,8 @@
 
 设计要点：
 - 用户名（``doc_username``）与密码（``doc_password``）由使用方在 ``YaoAPI``
-  中**成对设置**；两者均非空才启用鉴权，任一为空则文档完全公开（无默认用户名）。
+  中**成对设置**；两者都未配置时文档完全公开（无默认用户名），仅配置一项时
+  视为配置错误并拒绝初始化，避免静默关闭认证。
 - 仅数据接口（spec / config）受保护；SPA 静态产物保持公开，使前端可以先渲染
   登录页、再由用户提交凭证拉取受保护数据（与 Knife4j 文档密码行为一致）。
 - 校验失败返回 401 JSON，**不**携带 ``WWW-Authenticate``，避免浏览器弹出原生登录框覆盖自定义登录页；用户名/密码用恒定时间比较，防时序侧信道。
@@ -15,6 +16,37 @@ import hmac
 import threading
 import time
 from typing import Dict, List, Optional, Tuple
+
+
+def resolve_auth_enabled(username: Optional[str], password: Optional[str]) -> bool:
+    """统一解析文档认证是否启用，并拒绝不完整配置。
+
+    空值规则：``None`` 与空字符串表示未配置；其他字符串（包括仅含空白的字符串）
+    均视为已配置，原样保留，不做 strip 等修改，避免改变有效凭据内容。
+
+    - 用户名、密码均未配置：返回 ``False``（不启用认证）；
+    - 用户名、密码均已配置：返回 ``True``（启用认证）；
+    - 只配置其中一项：抛出 ``ValueError``，不得静默关闭认证或补默认用户名。
+
+    异常信息不包含凭证内容，供 CLI 与三端适配器共用。
+    """
+    if username is not None and not isinstance(username, str):
+        raise TypeError("文档认证用户名必须是字符串或 None")
+    if password is not None and not isinstance(password, str):
+        raise TypeError("文档认证密码必须是字符串或 None")
+
+    has_username = bool(username)
+    has_password = bool(password)
+    if has_username and has_password:
+        return True
+    if not has_username and not has_password:
+        return False
+    missing = "密码" if has_username else "用户名"
+    configured = "用户名" if has_username else "密码"
+    raise ValueError(
+        f"文档认证配置不完整：当前仅设置了{configured}，缺少{missing}；"
+        "请同时设置用户名与密码，或两项都不设置以关闭文档认证"
+    )
 
 
 def basic_credentials(password: str, username: str) -> str:

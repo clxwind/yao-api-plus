@@ -6,13 +6,23 @@ import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import HomeView from './HomeView.vue'
 import { useDocStore } from '@/store/doc'
-import type { OpenAPISpec } from '@/types/openapi'
+import type { DocConfig, OpenAPISpec } from '@/types/openapi'
 
-function mountWithInfo(info: Record<string, unknown>) {
+function mountWithInfo(
+  info: Record<string, unknown>,
+  config: DocConfig = {},
+  specExtra: Record<string, unknown> = {}
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const doc = useDocStore()
-  doc.spec = { openapi: '3.1.0', info: { title: 'T', version: '1', ...info }, paths: {} } as unknown as OpenAPISpec
+  doc.spec = {
+    openapi: '3.1.0',
+    info: { title: 'T', version: '1', ...info },
+    paths: {},
+    ...specExtra
+  } as unknown as OpenAPISpec
+  doc.config = config
   return mount(HomeView, { global: { plugins: [ElementPlus, pinia] } })
 }
 
@@ -56,5 +66,45 @@ describe('HomeView 元数据安全渲染', () => {
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
     expect(w.find('.hero-desc b').exists()).toBe(false)
+  })
+})
+
+describe('HomeView 全局服务信息', () => {
+  const ORIGIN = window.location.origin
+
+  function serverValues(w: ReturnType<typeof mountWithInfo>) {
+    const values = w.findAll('.server-value').map((v) => v.text().trim())
+    return { host: values[0], basePath: values[1] }
+  }
+
+  it('未声明全局 servers：Host 为当前站点，Base Path 使用部署前缀', () => {
+    const w = mountWithInfo({}, { root_path: '/backend' })
+    expect(serverValues(w)).toEqual({ host: ORIGIN, basePath: '/backend' })
+    expect(w.find('.card-sub').text()).toBe(`${ORIGIN}/backend`)
+    expect(w.find('.server-note').text()).toContain('不代表所有接口的唯一请求目标')
+  })
+
+  it('声明全局 servers 时复用自动解析结果（含服务器变量默认值）', () => {
+    const w = mountWithInfo({}, {}, {
+      servers: [
+        {
+          url: 'https://{env}.example.com/v3',
+          variables: { env: { default: 'api', enum: ['api', 'staging'] } }
+        }
+      ]
+    })
+    expect(serverValues(w)).toEqual({ host: 'https://api.example.com', basePath: '/v3' })
+  })
+
+  it('根相对全局 servers 按当前站点解析，且不重复拼接部署前缀', () => {
+    const w = mountWithInfo({}, { root_path: '/backend' }, { servers: [{ url: '/v2' }] })
+    expect(serverValues(w)).toEqual({ host: ORIGIN, basePath: '/v2' })
+  })
+
+  it('全局 servers 无法解析时明确提示，不展示猜测的地址', () => {
+    const w = mountWithInfo({}, {}, { servers: [{ url: 'https://{env}.example.com' }] })
+    expect(w.find('.server-alert').text()).toContain('全局服务地址解析失败')
+    expect(w.find('.server-alert').text()).toContain('默认值')
+    expect(serverValues(w)).toEqual({ host: '-', basePath: '-' })
   })
 })

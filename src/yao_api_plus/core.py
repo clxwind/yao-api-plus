@@ -34,9 +34,10 @@
 
 
 鉴权（可选）：``doc_username`` 与 ``doc_password`` **成对设置**才开启 HTTP Basic
-鉴权；两者任一为空则文档完全公开（不提供默认用户名）。启用后，前端会先显示登录
-页，凭证正确后才加载文档数据接口（spec / config 受保护，SPA 本身公开以便渲染
-登录页）。凭证用恒定时间比较，防时序侧信道；生产环境请务必前置 HTTPS。
+鉴权；两者都未设置（``None`` 或空字符串）时文档完全公开（不提供默认用户名），
+只设置其中一项会直接报错，不会静默关闭认证。启用后，前端会先显示登录页，凭证
+正确后才加载文档数据接口（spec / config 受保护，SPA 本身公开以便渲染登录页）。
+凭证用恒定时间比较，防时序侧信道；生产环境请务必前置 HTTPS。
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
 from .aggregate import fetch_remote_specs, merge_specs
-from .auth import AuthRateLimiter, verify
+from .auth import AuthRateLimiter, resolve_auth_enabled, verify
 from .config import build_config
 from .paths import (
     DEFAULT_MOUNT_PATH,
@@ -65,6 +66,26 @@ from .paths import (
 )
 from .security import apply_to, normalize_allowed_connect_origins
 from .spec import normalize_openapi
+
+
+class UnsupportedAppError(TypeError):
+    """宿主应用不是受支持的 FastAPI 应用。"""
+
+    def __init__(self, app_type: str) -> None:
+        self.app_type = app_type
+        super().__init__(
+            f"YaoAPI 仅支持 FastAPI 应用（含其子类），不支持纯 Starlette 或其他 ASGI 应用；收到 {app_type}"
+        )
+
+
+def validate_host_app(app: Any) -> None:
+    """校验宿主应用类型；非 FastAPI 宿主在报错前不会被触碰或修改。"""
+    from fastapi import FastAPI
+
+    if isinstance(app, FastAPI):
+        return
+    app_type = f"{type(app).__module__}.{type(app).__qualname__}"
+    raise UnsupportedAppError(app_type)
 
 
 class _SecureStaticFiles(StaticFiles):
@@ -100,19 +121,17 @@ class YaoAPI:
         max_auth_failures: int = 50,
         allowed_connect_origins: Optional[List[str]] = None,
     ) -> None:
+        # 必须先校验宿主类型：纯 Starlette 等对象没有 add_api_route，否则会在注册阶段
+        # 抛出难以理解的 AttributeError，并可能已在宿主应用上留下部分修改。
+        validate_host_app(app)
         self.app = app
         # 规范化：允许有无末尾斜杠；非法或存在安全歧义的路径直接报错
         self.mount_path = normalize_mount_path(mount_path)
         self.openapi_url = openapi_url
         self.doc_password = doc_password
         self.doc_username = doc_username
-        # 鉴权仅在用户名与密码都设置时启用；任一为空则公开
-        self.auth_enabled = bool(doc_username and doc_password)
-        if doc_password and not doc_username:
-            logging.getLogger("yao_api_plus").warning(
-                "doc_password 已设置但未设置 doc_username，文档鉴权未启用；"
-                "请同时设置 doc_username 与 doc_password 才会开启登录。"
-            )
+        # 用户名与密码成对配置才启用；只设置一项直接报错，禁止静默关闭认证
+        self.auth_enabled = resolve_auth_enabled(doc_username, doc_password)
         # 失败尝试限速（防爆破）：仅在鉴权开启且未显式关闭时启用
         self.rate_limiter = (
             AuthRateLimiter(max_failures=max_auth_failures)

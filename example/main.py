@@ -6,8 +6,6 @@
 
 运行：
     uv run uvicorn example.main:app --port 8000
-    # 或（内置前端产物）：
-    uv run yao-api-plus-serve --app example.main:app --port 8000
     # 或：
     uv run python run_example.py
 
@@ -15,12 +13,16 @@
 
 说明：
 - 全部数据为进程内存中的模拟数据，重启即复位，不依赖数据库或任何外部服务。
+- 普通启动默认不聚合；Compose 聚合演示通过示例专用的
+  `YAO_API_PLUS_EXAMPLE_AGGREGATION`（JSON 数组，结构与 `YaoAPI(aggregation=...)` 一致）启用聚合。
 - 本文件仅用于演示，不属于 yao_api_plus 库运行时代码，不引入额外运行时依赖。
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 from enum import Enum
 from pathlib import Path
 from typing import Any, Literal
@@ -1421,7 +1423,30 @@ def _load_changelog_markdown() -> str:
     return lead + body
 
 
-# 默认使用已安装包的内置前端产物（src/yao_api_plus/ui/dist），无需单独配置 frontend_dist
+def _aggregation_from_env() -> list[dict[str, str]] | None:
+    """读取仅供示例/Compose 使用的额外聚合配置（JSON 数组，结构与 aggregation 参数一致）。"""
+    raw = os.environ.get("YAO_API_PLUS_EXAMPLE_AGGREGATION")
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("YAO_API_PLUS_EXAMPLE_AGGREGATION 必须是合法的 JSON 数组") from exc
+    if not isinstance(value, list) or any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("name"), str)
+        or not isinstance(item.get("url"), str)
+        for item in value
+    ):
+        raise ValueError(
+            "YAO_API_PLUS_EXAMPLE_AGGREGATION 必须是形如 "
+            '[{"name": "用户服务", "url": "http://user-svc:8001/openapi.json"}] 的 JSON 数组'
+        )
+    return value
+
+
+# 默认使用已安装包的内置前端产物（src/yao_api_plus/ui/dist），无需单独配置 frontend_dist。
+# 普通启动与 Compose 都走这里：仅 Compose 通过示例专用环境变量额外启用聚合。
 YaoAPI(
     app,
     # 默认挂载路径 /docs/yao-api-plus：页面、静态资源与内部数据接口统一位于该路径下
@@ -1461,6 +1486,6 @@ YaoAPI(
             "markdown": _load_changelog_markdown(),
         },
     ],
-    # 可选：聚合其他服务的 OpenAPI（演示时关闭，避免依赖外部服务）
-    # aggregation=[{"name": "用户服务", "url": "http://user-svc/openapi.json"}],
+    # 普通示例默认不聚合；Compose 演示通过示例专用环境变量提供聚合服务配置。
+    aggregation=_aggregation_from_env(),
 )

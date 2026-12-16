@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import yao_api_plus
 from yao_api_plus import YaoAPI, YaoDjango, YaoFlask
+from yao_api_plus import cli as cli_mod
 from yao_api_plus.cli import build_parser
 from yao_api_plus.cli import main as cli_main
 from yao_api_plus.paths import DEFAULT_MOUNT_PATH, normalize_mount_path
@@ -473,11 +474,82 @@ def test_cli_default_mount_and_normalized_url(monkeypatch, capsys):
 
     seen = {}
 
-    def fake_run(app, host, port, reload=False):
+    def fake_run(app, host, port):
         seen["app"] = app
 
     monkeypatch.setattr(uvicorn, "run", fake_run)
     cli_main(["--app", "example.cli_demo:app", "--mount-path", "/api-reference/", "--port", "8099"])
     out = capsys.readouterr().out
     assert "http://0.0.0.0:8099/api-reference/" in out
+    assert "文档认证未开启" in out
     assert TestClient(seen["app"]).get("/api-reference/").status_code == 200
+
+
+def test_cli_parser_removes_reload_option():
+    parser = build_parser()
+    assert "--reload" not in parser.format_help()
+    assert "FastAPI" in parser.format_help()
+    with pytest.raises(SystemExit):
+        parser.parse_args(["--app", "example.cli_demo:app", "--reload"])
+
+
+def test_cli_incomplete_auth_fails_before_importing_app(monkeypatch):
+    def unexpected_import(_import_str):
+        raise AssertionError("认证参数应在导入应用前校验")
+
+    monkeypatch.setattr(cli_mod, "_import_app", unexpected_import)
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["--app", "whatever:app", "--doc-username", "admin"])
+    assert "文档认证配置错误" in str(exc.value)
+    assert "认证配置不完整" in str(exc.value)
+
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["--app", "whatever:app", "--doc-password", "super-secret-password"])
+    assert "文档认证配置错误" in str(exc.value)
+    assert "super-secret-password" not in str(exc.value)
+
+
+def test_cli_rejects_non_fastapi_app_with_clear_error(monkeypatch):
+    from starlette.applications import Starlette
+
+    starlette_app = Starlette()
+    routes_before = list(starlette_app.routes)
+    monkeypatch.setattr(cli_mod, "_import_app", lambda _import_str: starlette_app)
+    with pytest.raises(SystemExit, match="仅支持 FastAPI 应用") as exc:
+        cli_main(["--app", "unsupported:app"])
+    message = str(exc.value)
+    assert "Starlette" in message
+    assert "直接初始化 YaoAPI" not in message
+    assert starlette_app.routes == routes_before
+
+
+def test_cli_accepts_fastapi_subclass_and_reports_auth_state(monkeypatch, capsys):
+    class DemoFastAPI(FastAPI):
+        pass
+
+    app = DemoFastAPI()
+    seen = {}
+
+    def fake_run(app_obj, host, port):
+        seen["app"] = app_obj
+
+    import uvicorn
+
+    monkeypatch.setattr(cli_mod, "_import_app", lambda _import_str: app)
+    monkeypatch.setattr(uvicorn, "run", fake_run)
+    cli_main(
+        [
+            "--app",
+            "subclass:app",
+            "--doc-username",
+            "admin",
+            "--doc-password",
+            "secret",
+        ]
+    )
+    out = capsys.readouterr().out
+    assert "文档登录保护已开启" in out
+    assert "密码保护" not in out
+    # Windows GBK 控制台可编码所有启动输出（不再包含 emoji）
+    out.encode("gbk")
+    assert TestClient(seen["app"]).get(f"{DEFAULT_MOUNT_PATH}/").status_code == 200

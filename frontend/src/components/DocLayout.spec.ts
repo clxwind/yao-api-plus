@@ -8,6 +8,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import DocLayout from './DocLayout.vue'
+import EndpointDetail from './EndpointDetail.vue'
 import TryItOut from './TryItOut.vue'
 import { useDocStore, HOME_TAB_ID } from '@/store/doc'
 import { normalizeSpec } from '@/utils/openapi-normalize'
@@ -49,6 +50,29 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
+  })
+
+  it('各接口标签页的 Script 请求地址状态互不影响', async () => {
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_A)
+    doc.openEndpoint(ID_B)
+    await wrapper.vm.$nextTick()
+    const tryA = wrapper.findAllComponents(TryItOut).find((w) => w.props('endpoint').id === ID_A)
+    const tryB = wrapper.findAllComponents(TryItOut).find((w) => w.props('endpoint').id === ID_B)
+    if (!tryA || !tryB) throw new Error('TryItOut not mounted')
+    await tryA.find('.try-base input').setValue('https://only-a.example.com')
+    await tryA.find('.try-path input').setValue('/only-a-path')
+    await wrapper.vm.$nextTick()
+
+    const curlOf = (id: string) => {
+      const detail = wrapper.findAllComponents(EndpointDetail).find((w) => w.props('endpoint').id === id)
+      if (!detail) throw new Error(`EndpointDetail for ${id} not mounted`)
+      return detail.findAll('pre.code-body').map((w) => w.text()).find((t) => t.startsWith('curl -X')) ?? ''
+    }
+    expect(curlOf(ID_A)).toContain('https://only-a.example.com/only-a-path')
+    expect(curlOf(ID_B)).not.toContain('only-a.example.com')
+    expect(curlOf(ID_B)).not.toContain('/only-a-path')
+    wrapper.unmount()
   })
 
   it('新打开的接口默认真实请求；手动开启模拟后切换标签页再切回仍保持；另一接口互不影响', async () => {

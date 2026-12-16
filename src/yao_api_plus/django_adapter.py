@@ -9,7 +9,7 @@ WhiteNoise / nginx 托管，这里仅做开发/演示可用的简单文件服务
 用法（urls.py）：
 
     from yao_api_plus import YaoDjango
-    yao = YaoDjango(spec=my_openapi_dict, doc_password="yao123")
+    yao = YaoDjango(spec=my_openapi_dict, auth_username="admin", doc_password="yao123")
     urlpatterns = [path("", include(yao.urlpatterns))]
     # 自定义挂载路径：YaoDjango(mount_path="/api-reference", spec=...)
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .aggregate import fetch_remote_specs, merge_specs
-from .auth import AuthRateLimiter, parse_basic
+from .auth import AuthRateLimiter, parse_basic, resolve_auth_enabled
 from .config import build_config
 from .paths import DEFAULT_MOUNT_PATH, data_file_path, internal_route_paths, normalize_mount_path
 from .security import apply_to, normalize_allowed_connect_origins
@@ -51,8 +51,8 @@ class YaoDjango:
         self.allowed_connect_origins = normalize_allowed_connect_origins(allowed_connect_origins)
         self.doc_password = doc_password
         self.auth_username = auth_username
-        # 鉴权仅在用户名与密码都设置时启用
-        self.auth_enabled = bool(auth_username and doc_password)
+        # 用户名与密码成对配置才启用；只设置一项直接报错，禁止静默关闭认证
+        self.auth_enabled = resolve_auth_enabled(auth_username, doc_password)
         # 失败尝试限速（防爆破）
         self.rate_limiter = (
             AuthRateLimiter(max_failures=max_auth_failures)

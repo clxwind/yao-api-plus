@@ -4,6 +4,7 @@ import MarkdownIt from 'markdown-it'
 import { useDocStore } from '@/store/doc'
 import MethodBadge from './MethodBadge.vue'
 import type { HttpMethod } from '@/types/openapi'
+import { resolveAutomaticBaseUrl } from '@/utils/baseUrl'
 
 const doc = useDocStore()
 const md = new MarkdownIt()
@@ -12,7 +13,6 @@ const info = computed(() => doc.spec?.info)
 const descriptionHtml = computed(() =>
   info.value?.description ? md.render(info.value.description) : ''
 )
-const servers = computed(() => doc.spec?.servers ?? [])
 const specVersion = computed(() => doc.spec?.openapi ?? '3.1.0')
 const displayTitle = computed(() => info.value?.title || doc.title || 'API 文档')
 
@@ -20,33 +20,49 @@ interface ServerInfo {
   host: string
   basePath: string
   rawUrl: string
+  error: string
 }
 
-function parseServerUrl(url: string | undefined): ServerInfo {
-  if (!url || url === '/') {
+// 首页展示全局默认服务信息：复用与调试区一致的自动 Base URL 解析（全局 servers →
+// origin + 部署前缀 → origin），不跟随任一接口的手动 Base URL，也不把它声称为所有
+// Operation 的唯一请求目标。
+const automaticBase = computed(() =>
+  resolveAutomaticBaseUrl({
+    spec: doc.spec,
+    pathItem: null,
+    operation: null,
+    pageOrigin: typeof window !== 'undefined' ? window.location.origin : '',
+    rootPath: doc.config?.root_path ?? '',
+    openapiUrl: doc.config?.openapi_url
+  })
+)
+const serverInfo = computed<ServerInfo>(() => {
+  const base = automaticBase.value
+  if (!base.url) {
     return {
-      host: typeof window !== 'undefined' ? window.location.origin : '-',
-      basePath: '/',
-      rawUrl: url || '/'
+      host: '-',
+      basePath: '-',
+      rawUrl: base.raw ?? doc.spec?.servers?.[0]?.url ?? '/',
+      error: base.error ?? '无法解析全局服务地址'
     }
   }
   try {
-    const u = new URL(url)
+    const u = new URL(base.url)
     return {
-      host: `${u.protocol}//${u.host}`,
+      host: u.origin,
       basePath: u.pathname || '/',
-      rawUrl: url
+      rawUrl: base.url,
+      error: ''
     }
   } catch {
     return {
-      host: typeof window !== 'undefined' ? window.location.origin : '-',
-      basePath: url.startsWith('/') ? url : `/${url}`,
-      rawUrl: url
+      host: '-',
+      basePath: '-',
+      rawUrl: base.url,
+      error: '无法解析全局服务地址'
     }
   }
-}
-
-const serverInfo = computed(() => parseServerUrl(servers.value[0]?.url))
+})
 
 const methodStats = computed(() => {
   const stats: Record<string, number> = {}
@@ -148,6 +164,13 @@ const metadataRows = computed<MetaRow[]>(() => {
         </div>
       </template>
 
+      <el-alert
+        v-if="serverInfo.error"
+        class="server-alert"
+        type="error"
+        :closable="false"
+        :title="`全局服务地址解析失败：${serverInfo.error}`"
+      />
       <div class="server-grid">
         <div class="server-item">
           <div class="server-label">Host</div>
@@ -162,6 +185,10 @@ const metadataRows = computed<MetaRow[]>(() => {
           </div>
         </div>
       </div>
+      <p class="server-note">
+        以上为基于 OpenAPI 全局 <code>servers</code> 与部署前缀解析的默认服务信息；具体接口可使用 Operation / Path Item
+        servers 或调试区手动 Base URL 覆盖，本信息不代表所有接口的唯一请求目标。
+      </p>
 
       <el-divider v-if="metadataRows.length" class="meta-divider" />
 
@@ -307,6 +334,18 @@ const metadataRows = computed<MetaRow[]>(() => {
   padding: 2px 8px;
   border-radius: var(--yao-api-radius-sm);
   border: 1px solid var(--yao-api-border);
+}
+.server-alert {
+  margin-bottom: var(--yao-api-space-lg);
+}
+.server-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--yao-api-muted);
+}
+.server-note code {
+  font-family: 'SFMono-Regular', Consolas, monospace;
 }
 
 .meta-divider {

@@ -5,6 +5,8 @@
 挂载路径下访问，内部数据接口位于同一挂载路径下，不再注册 /yao-api/* 路由，宿主原生文档不受影响。
 """
 
+import base64
+import json
 import re
 from pathlib import Path
 
@@ -101,3 +103,50 @@ def test_demo_source_declares_contract_mount_path():
     src = Path(demo.__file__).read_text(encoding="utf-8")
     m = re.search(r'mount_path="([^"]+)"', src)
     assert m and m.group(1) == MOUNT
+
+
+def test_demo_docs_config_preserves_example_settings():
+    """普通示例与 Compose 都应保留原有认证、分组、全局 Header 与自定义文档。"""
+    client = TestClient(demo.app)
+    assert client.get(f"{MOUNT}/config.json").status_code == 401
+    auth = {"Authorization": "Basic " + base64.b64encode(b"admin:yao123").decode()}
+    config = client.get(f"{MOUNT}/config.json", headers=auth).json()
+    assert config["auth_enabled"] is True
+    assert config["group_order"][:11] == [
+        "用户管理",
+        "角色管理",
+        "部门管理",
+        "商品管理",
+        "订单管理",
+        "文件管理",
+        "系统配置",
+        "消息管理",
+        "数据统计",
+        "慢请求",
+        "压力测试",
+    ]
+    assert config["global_headers"] == [{"name": "Authorization", "required": False, "example": "Bearer "}]
+    assert config["custom_docs"][0]["name"] == "更新日志"
+    spec = client.get(f"{MOUNT}/openapi.json", headers=auth).json()
+    assert "/users" in spec["paths"]
+    # 普通示例默认不聚合；/ping 仅存在于 Compose 注入的 user-svc 演示中
+    assert "/ping" not in spec["paths"]
+    source = Path(demo.__file__).read_text(encoding="utf-8")
+    assert "YAO_API_PLUS_EXAMPLE_SKIP_DOCS" not in source
+
+
+def test_demo_aggregation_env_format(monkeypatch):
+    monkeypatch.delenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", raising=False)
+    assert demo._aggregation_from_env() is None
+
+    configured = [{"name": "用户服务", "url": "http://user-svc:8001/openapi.json"}]
+    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", json.dumps(configured, ensure_ascii=False))
+    assert demo._aggregation_from_env() == configured
+
+    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", "{}")
+    with pytest.raises(ValueError, match="JSON 数组"):
+        demo._aggregation_from_env()
+
+    monkeypatch.setenv("YAO_API_PLUS_EXAMPLE_AGGREGATION", "{not-json")
+    with pytest.raises(ValueError, match="合法的 JSON 数组"):
+        demo._aggregation_from_env()

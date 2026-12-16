@@ -9,6 +9,8 @@ import base64
 import json
 from pathlib import Path
 
+import pytest
+
 DIST = None  # None → 自动使用包内置 ui/dist（src/yao_api_plus/ui/dist，即便未自定义 build 也始终存在）
 SPEC = {
     "openapi": "3.1.0",
@@ -48,6 +50,172 @@ def test_flask_adapter():
     # 数据接口不缓存
     r = c.get("/docs/yao-api-plus/openapi.json", headers={"Authorization": _basic("yao123")})
     assert r.headers.get("Cache-Control") == "no-store"
+
+
+def _flask_instance(app, mount_path, *, title, username, password, group_order, global_headers, allowed_origins):
+    from yao_api_plus import YaoFlask
+
+    YaoFlask(
+        app,
+        mount_path=mount_path,
+        spec={"openapi": "3.1.0", "info": {"title": title}, "paths": {"/x": {"get": {}}}},
+        title=title,
+        auth_username=username,
+        doc_password=password,
+        group_order=group_order,
+        global_headers=global_headers,
+        allowed_connect_origins=allowed_origins,
+    )
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_flask_multiple_instances_are_isolated(order):
+    from flask import Flask, url_for
+
+    from yao_api_plus.flask_adapter import _blueprint_name
+
+    app = Flask(f"multi-{order[0]}")
+    instances = {
+        "a": {
+            "mount": "/docs/a",
+            "title": "文档 A",
+            "username": "alice",
+            "password": "secret-a",
+            "group_order": ["订单", "用户"],
+            "global_headers": [{"name": "X-A"}],
+            "origin": "https://a.example",
+        },
+        "b": {
+            "mount": "/docs/b",
+            "title": "文档 B",
+            "username": "bob",
+            "password": "secret-b",
+            "group_order": ["商品"],
+            "global_headers": [],
+            "origin": "https://b.example",
+        },
+    }
+    for key in order:
+        item = instances[key]
+        _flask_instance(
+            app,
+            item["mount"],
+            title=item["title"],
+            username=item["username"],
+            password=item["password"],
+            group_order=item["group_order"],
+            global_headers=item["global_headers"],
+            allowed_origins=[item["origin"]],
+        )
+
+    client = app.test_client()
+    for key, item in instances.items():
+        mount, username, password = item["mount"], item["username"], item["password"]
+        assert client.get(f"{mount}/auth.json").get_json()["required"] is True
+        assert client.get(f"{mount}/openapi.json").status_code == 401
+        # 另一实例的凭证不能访问本实例
+        other = instances["b" if key == "a" else "a"]
+        assert client.get(
+            f"{mount}/openapi.json", headers={"Authorization": _basic(other["password"], other["username"])}
+        ).status_code == 401
+
+        headers = {"Authorization": _basic(password, username)}
+        spec = client.get(f"{mount}/openapi.json", headers=headers).get_json()
+        config = client.get(f"{mount}/config.json", headers=headers).get_json()
+        assert spec["info"]["title"] == item["title"]
+        assert config["title"] == item["title"]
+        assert config["group_order"] == item["group_order"]
+        assert config["global_headers"] == item["global_headers"]
+        assert config["allowed_connect_origins"] == [item["origin"]]
+        # 页面 CSP 使用本实例白名单
+        csp = client.get(f"{mount}/").headers["Content-Security-Policy"]
+        assert item["origin"] in csp
+        assert other["origin"] not in csp
+
+        blueprint_name = _blueprint_name(mount)
+        assert blueprint_name in app.blueprints
+        with app.test_request_context():
+            assert url_for(f"{blueprint_name}.auth_view") == f"{mount}/auth.json"
+            assert url_for(f"{blueprint_name}.openapi_view") == f"{mount}/openapi.json"
+
+    names = [name for name in app.blueprints if name.startswith("yao_api_plus_docs_")]
+    assert len(names) == 2 and "yao_docs" not in app.blueprints
+
+
+def test_flask_blueprint_name_is_stable_and_avoids_path_variant_collisions():
+    from flask import Flask
+
+    from yao_api_plus import YaoFlask
+    from yao_api_plus.flask_adapter import _blueprint_name
+
+    def instance(mount):
+        app = Flask(mount)
+        YaoFlask(app, mount_path=mount, spec=SPEC)
+        return app
+
+    first = _blueprint_name("/a-b")
+    assert first == _blueprint_name("/a-b")
+    assert first != _blueprint_name("/a_b")
+    suffix = first.removeprefix("yao_api_plus_docs_")
+    assert len(suffix) == 64 and all(ch in "0123456789abcdef" for ch in suffix)
+    a = instance("/a-b")
+    b = instance("/a_b")
+    c = instance("/a-b")
+    assert first in a.blueprints and first in c.blueprints
+    assert first not in b.blueprints
+
+
+def test_flask_duplicate_mount_still_detected():
+    from flask import Flask
+
+    from yao_api_plus import YaoFlask
+
+    app = Flask("duplicate")
+    YaoFlask(app, mount_path="/dup", spec=SPEC)
+    with pytest.raises(ValueError, match="冲突"):
+        YaoFlask(app, mount_path="/dup", spec=SPEC)
+    # 规范化后等价路径同样视为冲突
+    with pytest.raises(ValueError, match="冲突"):
+        YaoFlask(app, mount_path="/dup/", spec=SPEC)
+
+
+@pytest.mark.parametrize("ours_first", [True, False])
+def test_flask_coexists_with_legacy_yao_docs_blueprint(ours_first):
+    """模拟原版 yao-api 的固定 Blueprint('yao_docs') 与默认 /docs/yao-api 页面。"""
+    from flask import Blueprint, Flask
+
+    from yao_api_plus import YaoFlask
+
+    app = Flask("legacy-mixed")
+
+    def mount_legacy():
+        legacy = Blueprint("yao_docs", __name__)
+
+        @legacy.route("/docs/yao-api/")
+        def legacy_page():
+            return "legacy docs"
+
+        @legacy.route("/yao-api/auth.json")
+        def legacy_auth():
+            return {"required": False, "type": "basic"}
+
+        app.register_blueprint(legacy)
+
+    def mount_ours():
+        YaoFlask(app, spec=SPEC)
+
+    if ours_first:
+        mount_ours()
+        mount_legacy()
+    else:
+        mount_legacy()
+        mount_ours()
+
+    client = app.test_client()
+    assert client.get("/docs/yao-api/").get_data(as_text=True) == "legacy docs"
+    assert client.get("/yao-api/auth.json").get_json()["required"] is False
+    assert client.get("/docs/yao-api-plus/").status_code == 200
+    assert client.get("/docs/yao-api-plus/auth.json").get_json()["required"] is False
 
 
 def test_django_adapter_views():

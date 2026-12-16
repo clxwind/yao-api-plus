@@ -148,9 +148,11 @@ function globalValueFor(name: string): GlobalRow | undefined {
 }
 
 // ---- 表单状态（局部输入；留空 = 未填写） ----
-/** 用户手动设置的 Base URL：留空 = 自动解析（servers → 部署前缀 → 当前站点）；按接口独立保留 */
-const baseUrl = ref('')
-const requestPath = ref('')
+// 用户手动设置的 Base URL / 编辑后的请求路径与 Script 示例共享：
+// 由外层 EndpointDetail 持有的接口级状态经 v-model 传入，留空 Base URL 即恢复自动解析。
+// 每个接口标签页各自拥有 EndpointDetail 实例，因此状态按接口独立。
+const baseUrl = defineModel<string>('baseUrl', { default: '' })
+const requestPath = defineModel<string>('requestPath', { default: '' })
 // 模拟响应开关：默认关闭（新打开的接口直接发真实请求）。
 // 该状态属于当前接口的组件实例：用户手动切换后在各接口间相互独立，
 // 顶部标签页以 v-show 保留组件实例，切换标签页不会重置。

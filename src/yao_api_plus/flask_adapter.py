@@ -20,6 +20,7 @@ Flask 没有 ``app.openapi()``，因此由调用方通过 ``spec``（OpenAPI 字
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 from pathlib import Path
@@ -28,7 +29,7 @@ from typing import Any, Dict, List, Optional
 from flask import Blueprint, Response, redirect, request, send_from_directory
 
 from .aggregate import fetch_remote_specs, merge_specs
-from .auth import AuthRateLimiter, parse_basic
+from .auth import AuthRateLimiter, parse_basic, resolve_auth_enabled
 from .config import build_config
 from .paths import (
     DEFAULT_MOUNT_PATH,
@@ -40,6 +41,17 @@ from .paths import (
 )
 from .security import apply_to, normalize_allowed_connect_origins
 from .spec import normalize_openapi
+
+
+def _blueprint_name(mount_path: str) -> str:
+    """为文档实例生成稳定且带 yao-api-plus 命名空间的 Blueprint 名称。
+
+    名称由规范化后的完整 mount_path 散列得到，避免把路径字符直接替换成下划线时
+    发生碰撞（例如 ``/a-b`` 与 ``/a_b``）；同时不使用固定名称，使同一 Flask
+    应用可以挂载多个文档实例，也能与原版 yao-api 的 ``yao_docs`` 共存。
+    """
+    digest = hashlib.sha256(mount_path.encode("utf-8")).hexdigest()
+    return f"yao_api_plus_docs_{digest}"
 
 
 class YaoFlask:
@@ -66,8 +78,8 @@ class YaoFlask:
         self.allowed_connect_origins = normalize_allowed_connect_origins(allowed_connect_origins)
         self.doc_password = doc_password
         self.auth_username = auth_username
-        # 鉴权仅在用户名与密码都设置时启用
-        self.auth_enabled = bool(auth_username and doc_password)
+        # 用户名与密码成对配置才启用；只设置一项直接报错，禁止静默关闭认证
+        self.auth_enabled = resolve_auth_enabled(auth_username, doc_password)
         # 失败尝试限速（防爆破）
         self.rate_limiter = (
             AuthRateLimiter(max_failures=max_auth_failures)
@@ -75,6 +87,8 @@ class YaoFlask:
             else None
         )
         self.title = title
+        self.group_order = group_order
+        self.global_headers = global_headers
 
         dist = self._resolve_dist(frontend_dist)
         if not dist.exists():
@@ -88,7 +102,8 @@ class YaoFlask:
 
         mp = self.mount_path
         self._check_route_conflicts(flask_app)
-        bp = Blueprint("yao_docs", __name__, url_prefix=None)
+        # 每个挂载路径独立命名空间，支持同一应用多实例并与原版 yao-api 共存
+        bp = Blueprint(_blueprint_name(mp), __name__, url_prefix=None)
 
         @bp.route(data_file_path(mp, "auth.json"))
         def auth_view():
@@ -260,8 +275,8 @@ class YaoFlask:
         return json.dumps(
             build_config(
                 title=self.title,
-                group_order=None,
-                global_headers=None,
+                group_order=self.group_order,
+                global_headers=self.global_headers,
                 custom_docs=self.custom_docs,
                 auth_enabled=self.auth_enabled,
                 # 部署前缀取自 WSGI SCRIPT_NAME（request.script_root），按当前请求获取（需在请求上下文内）

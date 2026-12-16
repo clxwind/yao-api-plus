@@ -1,5 +1,5 @@
-# yao-api-plus 演示编排： docs 服务把官方示例 app 挂上文档，并聚合另一个 user-svc 的 OpenAPI。
-# 生产部署时把 docs 的 --app 换成你的业务 app，并用 nginx 在前面前置 HTTPS。
+# yao-api-plus 演示编排： docs 服务用原生 Uvicorn 启动完整配置的官方示例 app，并额外聚合 user-svc。
+# 生产部署时把 docs 的启动命令换成你的业务 app，并用 nginx 在前面前置 HTTPS。
 #
 # 用法：
 #   docker compose up --build
@@ -11,17 +11,26 @@ services:
     command: uvicorn example.cli_demo:app --host 0.0.0.0 --port 8001
     expose:
       - "8001"
+    healthcheck:
+      # 依赖服务真正返回 OpenAPI 后才视为就绪，避免 docs 启动期聚合拿到连接失败
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/openapi.json', timeout=2)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
-  # 文档服务：挂载示例 app + 聚合 user-svc
+  # 文档服务：与普通示例一样由示例应用自行初始化文档，仅通过示例专用环境变量额外启用聚合
   docs:
     build: .
-    command:
-      - yao-api-plus-serve
-      - --app=example.main:app
-      - --host=0.0.0.0
-      - --port=8000
-      - --aggregation=用户服务=http://user-svc:8001/openapi.json
+    environment:
+      YAO_API_PLUS_EXAMPLE_AGGREGATION: '[{"name":"用户服务","url":"http://user-svc:8001/openapi.json"}]'
+    command: uvicorn example.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
     depends_on:
-      - user-svc
+      user-svc:
+        condition: service_healthy

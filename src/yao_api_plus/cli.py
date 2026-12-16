@@ -1,9 +1,10 @@
-"""yao-api-plus 命令行入口：为任意 ASGI 应用一键挂载文档服务。
+"""yao-api-plus 命令行入口：为 FastAPI 应用一键挂载文档服务。
 
 安装后可直接用 console script：
 
     yao-api-plus-serve --app myapp:app --port 8000
-    yao-api-plus-serve --app myapp:app --mount-path /api-reference --doc-password secret
+    yao-api-plus-serve --app myapp:app --mount-path /api-reference \
+        --doc-username admin --doc-password secret
     # 默认挂载到 /docs/yao-api-plus：页面、静态资源与内部数据接口统一位于该路径下
 
 开发期也可作为模块运行：
@@ -19,6 +20,8 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
+from .auth import resolve_auth_enabled
+from .core import UnsupportedAppError, validate_host_app
 from .paths import DEFAULT_MOUNT_PATH
 
 
@@ -42,6 +45,17 @@ def _import_app(import_str: str) -> Any:
     return app
 
 
+def _validate_supported_app(app: Any) -> None:
+    """CLI 仅支持 FastAPI 应用；在路由注册前给出清晰错误，避免底层 AttributeError。"""
+    try:
+        validate_host_app(app)
+    except UnsupportedAppError as exc:
+        raise SystemExit(
+            f"--app 仅支持 FastAPI 应用（含其子类），收到 {exc.app_type}；"
+            "纯 Starlette 或其他 ASGI 应用不支持通过 CLI 挂载，请改用受支持的 FastAPI 应用"
+        ) from None
+
+
 def parse_aggregation(items: Optional[List[str]]) -> Optional[List[Dict[str, str]]]:
     """把 CLI 的 ``--aggregation NAME=URL`` 列表解析为 YaoAPI 所需的字典列表。
 
@@ -62,9 +76,9 @@ def parse_aggregation(items: Optional[List[str]]) -> Optional[List[Dict[str, str
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="yao-api-plus-serve",
-        description=f"为 ASGI 应用一键挂载 yao-api-plus 文档（默认挂载到 {DEFAULT_MOUNT_PATH}）",
+        description=f"为 FastAPI 应用一键挂载 yao-api-plus 文档（默认挂载到 {DEFAULT_MOUNT_PATH}）",
     )
-    p.add_argument("--app", required=True, help="应用导入字符串，如 myapp:app")
+    p.add_argument("--app", required=True, help="FastAPI 应用导入字符串，如 myapp:app")
     p.add_argument("--host", default="0.0.0.0", help="监听地址（默认 0.0.0.0）")
     p.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
     p.add_argument(
@@ -83,12 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--doc-password",
         default=None,
-        help="文档密码；不设置则关闭文档密码",
+        help="文档密码；必须与 --doc-username 同时设置，两项都不设置则关闭文档认证",
     )
     p.add_argument(
         "--doc-username",
         default=None,
-        help="文档登录用户名（与 --doc-password 成对设置才开启登录；默认 None）",
+        help="文档登录用户名；必须与 --doc-password 同时设置，只设置其中一项会报错",
     )
     p.add_argument(
         "--aggregation",
@@ -116,14 +130,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="允许在线调试跨源请求的目标源（可重复，如 https://api.example.com）；"
         "仅接受 http(s) Origin，仅放行文档页 CSP 的 connect-src，默认同源",
     )
-    p.add_argument("--reload", action="store_true", help="开启热重载（开发用）")
     return p
 
 
 def main(argv: Optional[List[str]] = None) -> None:
     args = build_parser().parse_args(argv)
 
+    # 认证参数在导入应用 / 注册路由前校验；错误信息不包含密码内容
+    try:
+        auth_enabled = resolve_auth_enabled(args.doc_username, args.doc_password)
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"文档认证配置错误：{exc}")
+
     app = _import_app(args.app)
+    _validate_supported_app(app)
 
     from yao_api_plus import YaoAPI
 
@@ -151,9 +171,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         raise SystemExit("需要 uvicorn 才能启动服务，请先 `pip install uvicorn`")
 
     print(f"yao-api-plus 文档已挂载到 http://{args.host}:{args.port}{yao.mount_path}/")
-    if args.doc_password:
-        print("⚠️ 文档已开启密码保护，访问时需输入密码。")
-    uvicorn.run(app, host=args.host, port=args.port, reload=args.reload)
+    if auth_enabled:
+        print("文档登录保护已开启，访问时需输入用户名与密码。")
+    else:
+        print("文档认证未开启，页面可直接访问。")
+    uvicorn.run(app, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

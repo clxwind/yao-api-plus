@@ -23,7 +23,7 @@ import {
 } from '@/utils/schema-parse'
 import type { ConstraintItem, FieldNode, ResolvedMediaType, ResolvedParameter, ResolvedResponse } from '@/utils/schema-parse'
 import { useDocStore } from '@/store/doc'
-import { appendPath, resolveAutomaticBaseUrl } from '@/utils/baseUrl'
+import { appendPath, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
 
 const props = defineProps<{ endpoint: Endpoint }>()
 const doc = useDocStore()
@@ -48,6 +48,9 @@ watch(
   () => {
     activeTab.value = 'doc'
     docSectionTab.value = docSectionTabs.value[0] ?? ''
+    // Script 与调试区共享的地址状态：切换接口时恢复该接口的自动解析与默认请求路径
+    baseUrl.value = ''
+    requestPath.value = props.endpoint.path
     resetRequestSelection()
     resetResponseSelection()
   }
@@ -239,19 +242,31 @@ function respHasNoBody(r: ResolvedResponse): boolean {
 // ---- Open / Script 标签 ----
 const operationJson = computed(() => JSON.stringify(props.endpoint.operation, null, 2))
 
-// 示例代码中的业务请求地址与调试区使用同一套解析规则（servers → 部署前缀 → 当前站点），挂载路径不参与
-const sampleBaseUrl = computed(() =>
-  resolveAutomaticBaseUrl({
-    spec: doc.spec,
-    pathItem: doc.spec?.paths?.[props.endpoint.path],
-    operation: props.endpoint.operation,
-    pageOrigin: typeof location !== 'undefined' ? location.origin : '',
-    rootPath: doc.config?.root_path ?? '',
-    openapiUrl: doc.config?.openapi_url
-  })
-)
+// 调试区与 Script 共享的地址状态（每个接口标签页由独立的 EndpointDetail 持有）
+const baseUrl = ref('')
+const requestPath = ref(props.endpoint.path)
+const baseUrlContext = computed<BaseUrlContext>(() => ({
+  spec: doc.spec,
+  pathItem: doc.spec?.paths?.[props.endpoint.path],
+  operation: props.endpoint.operation,
+  pageOrigin: typeof location !== 'undefined' ? location.origin : '',
+  rootPath: doc.config?.root_path ?? '',
+  openapiUrl: doc.config?.openapi_url
+}))
+const effectiveBase = computed(() => resolveEffectiveBaseUrl(baseUrlContext.value, baseUrl.value))
+const effectiveRequestPath = computed(() => {
+  const p = requestPath.value.trim()
+  return p.startsWith('/') ? p : `/${p}`
+})
+// 示例代码中的业务请求地址与调试区使用同一套解析结果；解析失败时明确提示，不生成误导地址
+const scriptAddressError = computed(() => {
+  const base = effectiveBase.value
+  if (base.error) return `无法生成示例请求地址：${base.error}`
+  if (!base.url) return '无法生成示例请求地址：Base URL 未解析'
+  return ''
+})
 const sampleUrl = computed(() =>
-  sampleBaseUrl.value.url ? appendPath(sampleBaseUrl.value.url, props.endpoint.path) : props.endpoint.path
+  effectiveBase.value.url ? appendPath(effectiveBase.value.url, effectiveRequestPath.value) : ''
 )
 
 const scripts = computed(() => {
@@ -518,7 +533,11 @@ async function copyCode(text: string): Promise<void> {
       </el-tab-pane>
 
       <el-tab-pane label="调试" name="debug">
-        <TryItOut :endpoint="endpoint" />
+        <TryItOut
+          v-model:base-url="baseUrl"
+          v-model:request-path="requestPath"
+          :endpoint="endpoint"
+        />
       </el-tab-pane>
 
       <el-tab-pane label="Open" name="open">
@@ -532,7 +551,14 @@ async function copyCode(text: string): Promise<void> {
       </el-tab-pane>
 
       <el-tab-pane label="Script" name="script">
-        <el-tabs v-model="scriptTab" class="detail-inner-tabs" type="border-card">
+        <el-alert
+          v-if="scriptAddressError"
+          class="script-address-error"
+          type="error"
+          :closable="false"
+          :title="scriptAddressError"
+        />
+        <el-tabs v-else v-model="scriptTab" class="detail-inner-tabs" type="border-card">
           <el-tab-pane label="cURL" name="curl">
             <div class="code-card">
               <div class="code-head">
@@ -832,6 +858,9 @@ async function copyCode(text: string): Promise<void> {
 }
 
 /* ---- 代码块（Open / Script） ---- */
+.script-address-error {
+  margin-bottom: 12px;
+}
 .code-card {
   border: 1px solid var(--yao-api-border);
   border-radius: var(--yao-api-radius);
