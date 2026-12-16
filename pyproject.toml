@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yao-api-plus"
-version = "0.2.1"
+version = "0.3.0"
 description = "面向 FastAPI、Flask 和 Django 的 OpenAPI 文档、在线调试与多服务聚合工具"
 readme = "README.md"
 requires-python = ">=3.9"

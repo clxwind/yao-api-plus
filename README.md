@@ -11,7 +11,7 @@ yao-api-plus 借鉴 Knife4j 的本土化、开箱即用体验，为 Python 提�
 >
 > **维护者**：GitHub [@clxwind](https://github.com/clxwind)
 >
-> **当前状态**：项目尚未发布到 PyPI。仓库公开后，在首次发布到 PyPI 前可从 GitHub 源码安装；正式发布后可按 PyPI 名称安装。仓库尚未公开时，需要等待公开或由维护者提供访问权限。
+> **当前版本**：`0.3.0`。可通过 PyPI 安装；源码安装方式见下方「安装」。
 
 ## 核心功能
 
@@ -27,7 +27,23 @@ Schema 覆盖矩阵见 [docs/schema-feature-matrix.md](https://github.com/clxwin
 
 ## 安装
 
-**项目尚未发布到 PyPI。** 仓库公开后、PyPI 发布前，可通过 GitHub 源码安装；若仓库尚未公开，需要等待公开或由维护者提供访问权限。以下命令以已获得仓库访问权限为前提：
+### 从 PyPI 安装
+
+```bash
+pip install yao-api-plus
+
+# 需要 Flask / Django 适配器或 Word 导出时追加 extras：
+pip install "yao-api-plus[flask,django,docx]"
+```
+
+使用 uv 的项目可以直接添加为依赖：
+
+```bash
+uv add yao-api-plus
+uv add "yao-api-plus[flask,django,docx]"
+```
+
+按需选择可选功能依赖：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
 
 ### 从 GitHub 源码安装
 
@@ -40,7 +56,7 @@ pip install .
 pip install ".[flask,django,docx]"
 ```
 
-使用 uv 的项目可以直接添加为依赖：
+使用 uv 的项目也可以直接从源码添加：
 
 ```bash
 uv add "yao-api-plus @ git+https://github.com/clxwind/yao-api-plus.git"
@@ -52,8 +68,6 @@ uv add "yao-api-plus @ git+https://github.com/clxwind/yao-api-plus.git"
 python -c "import yao_api_plus; print(yao_api_plus.__version__)"
 ```
 
-正式发布到 PyPI 后，将支持 `pip install yao-api-plus` 与对应 extras 写法。按需选择可选功能依赖：`yao-api-plus[flask]`、`yao-api-plus[django]`、`yao-api-plus[docx]`、`yao-api-plus[all]`。
-
 前端构建产物已随 wheel 分发（位于 `src/yao_api_plus/ui/dist`），普通使用和自带示例均无需预先构建 `frontend/dist`。只有需要自定义前端时，才需要自行构建并传入 `frontend_dist`。
 
 ## 快速开始（FastAPI）
@@ -63,6 +77,13 @@ from fastapi import FastAPI
 from yao_api_plus import YaoAPI
 
 app = FastAPI(title="订单服务")
+
+
+@app.get("/hello")
+def hello():
+    return {"message": "hello"}
+
+
 YaoAPI(app)
 ```
 
@@ -72,7 +93,7 @@ YaoAPI(app)
 uvicorn main:app --reload
 ```
 
-访问 `http://localhost:8000/docs/yao-api-plus/`。默认挂载路径可省略，也可通过 `mount_path` 自定义。
+访问 `http://localhost:8000/docs/yao-api-plus/`。在页面中可以看到 `/hello` 接口，并在在线调试区直接发送请求。默认挂载路径可省略，也可通过 `mount_path` 自定义。
 
 `YaoAPI` 仅支持 FastAPI 及其子类；传入纯 Starlette 或其他 ASGI 应用会在初始化时明确报错，不会注册路由或修改宿主应用。Flask / Django 请使用对应的 `YaoFlask` / `YaoDjango` 适配器。
 
