@@ -226,6 +226,7 @@ CLI 只为 FastAPI 应用挂载文档；不要对已经自行初始化 `YaoDoc` 
   ```
 
   变量值为 JSON 数组，结构与 `YaoDoc(aggregation=...)` 一致。被聚合的 `user-svc` 仅在 Compose 内网可达。
+- **英文展示应用**：`example.showcase:app` 是面向英文 README 与新用户快速体验的「Store Management API」（用户 / 商品 / 订单 / 文件 / 系统 5 个分组、14 个接口），全部为内存数据、无需登录，重启即复位：`uv run uvicorn example.showcase:app --host 127.0.0.1 --port 8000`，访问 `http://127.0.0.1:8000/yaodoc/`。
 - **CLI 演示应用**：`example.cli_demo:app` 供 `yaodoc` 使用；它与 `example.main:app` 是两种独立启动方式，不要混用。
 
 普通示例与 Compose 聚合演示都使用演示凭证 `admin / yao123`，仅供本地和验收使用，**不可用于生产环境**；对外部署前必须替换凭证或关闭示例文档。

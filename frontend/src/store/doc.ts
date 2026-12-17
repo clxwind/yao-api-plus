@@ -48,7 +48,7 @@ export const useDocStore = defineStore('doc', () => {
   const authBusy = ref(false) // 登录请求进行中
 
   // 展开态：记录哪些分组当前处于展开（接口可见），以分组的稳定标识 TagGroup.id 记录
-  //（业务分组 	ag:{name}、自动分组 uto:ungrouped），与显示文案无关。默认加载后全部折叠，
+  //（业务分组 tag:{name}、自动分组 auto:ungrouped），与显示文案无关。默认加载后全部折叠，
   // 由用户按需展开；搜索时强制全展开（见 isExpanded / GroupTree）。
   const expandedTags = ref<Set<string>>(new Set())
   const search = ref('')
