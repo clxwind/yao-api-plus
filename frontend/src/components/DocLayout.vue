@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Search, Menu, Brush, Download, Lock } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useUiStore, THEMES } from '@/store/ui'
+import { formatMessage, useI18n } from '@/i18n'
 import GroupTree from './GroupTree.vue'
 import EndpointDetail from './EndpointDetail.vue'
 import DocTabs from './DocTabs.vue'
@@ -10,6 +11,7 @@ import HomeView from './HomeView.vue'
 import GlobalParamsView from './GlobalParamsView.vue'
 import CustomDocView from './CustomDocView.vue'
 import LoginView from './LoginView.vue'
+import LanguageSwitcher from './LanguageSwitcher.vue'
 import {
   buildFullMarkdown,
   buildEndpointMarkdown,
@@ -22,6 +24,7 @@ import { buildFullDocx, buildEndpointDocx } from '@/utils/export-docx'
 
 const doc = useDocStore()
 const ui = useUiStore()
+const { t } = useI18n()
 
 // 右侧内容区独立滚动容器：切换标签页时记录/恢复各自滚动位置，避免切到新接口停留在旧滚动位置
 const contentRef = ref<HTMLElement | null>(null)
@@ -55,9 +58,10 @@ watch(
 
 const asideWidth = computed(() => (ui.sidebarCollapsed ? '0px' : '280px'))
 
-const currentThemeLabel = computed(
-  () => THEMES.find((t) => t.key === ui.theme)?.label ?? '默认蓝'
-)
+// 皮肤名在渲染时翻译（THEMES 只保留稳定 key，不保存显示文案）
+const currentThemeLabel = computed(() => t(`theme.${ui.theme}`))
+// 加载失败原因：store 保存消息描述符，这里按当前语言渲染
+const errorMessage = computed(() => formatMessage(doc.error))
 
 function onLock(): void {
   doc.logout()
@@ -106,7 +110,7 @@ function onExport(cmd: string): void {
           class="collapse-btn"
           text
           :icon="Menu"
-          :title="ui.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+          :title="ui.sidebarCollapsed ? t('layout.expandSidebar') : t('layout.collapseSidebar')"
           @click="ui.toggleSidebar"
         />
         <span class="doc-logo">YaoDoc</span>
@@ -118,22 +122,24 @@ function onExport(cmd: string): void {
           v-if="doc.authRequired"
           text
           :icon="Lock"
-          title="退出登录"
+          :title="t('layout.logout')"
           @click="onLock"
         />
 
+        <LanguageSwitcher />
+
         <el-dropdown trigger="click" @command="ui.setTheme">
-          <el-button text :icon="Brush">{{ currentThemeLabel }} · 皮肤</el-button>
+          <el-button text :icon="Brush">{{ currentThemeLabel }} · {{ t('theme.label') }}</el-button>
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item
-                v-for="t in THEMES"
-                :key="t.key"
-                :command="t.key"
-                :class="{ 'theme-active': ui.theme === t.key }"
+                v-for="theme in THEMES"
+                :key="theme.key"
+                :command="theme.key"
+                :class="{ 'theme-active': ui.theme === theme.key }"
               >
-                <span class="theme-dot" :style="{ background: t.color }" />
-                {{ t.label }}
+                <span class="theme-dot" :style="{ background: theme.color }" />
+                {{ t(`theme.${theme.key}`) }}
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -142,30 +148,30 @@ function onExport(cmd: string): void {
         <el-input
           v-model="doc.search"
           class="doc-search"
-          placeholder="搜索接口（路径 / 名称 / 方法）"
+          :placeholder="t('layout.searchPlaceholder')"
           clearable
           :prefix-icon="Search"
         />
 
         <el-dropdown trigger="click" @command="onExport">
-          <el-button text :icon="Download">导出</el-button>
+          <el-button text :icon="Download">{{ t('layout.export') }}</el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="all-md">导出全部文档 (Markdown)</el-dropdown-item>
-              <el-dropdown-item command="all-html">导出全部文档 (HTML)</el-dropdown-item>
-              <el-dropdown-item command="all-docx">导出全部文档 (Word)</el-dropdown-item>
-              <el-dropdown-item command="all-pdf">导出全部文档 (PDF)</el-dropdown-item>
+              <el-dropdown-item command="all-md">{{ t('layout.exportAll', { format: 'Markdown' }) }}</el-dropdown-item>
+              <el-dropdown-item command="all-html">{{ t('layout.exportAll', { format: 'HTML' }) }}</el-dropdown-item>
+              <el-dropdown-item command="all-docx">{{ t('layout.exportAll', { format: 'Word' }) }}</el-dropdown-item>
+              <el-dropdown-item command="all-pdf">{{ t('layout.exportAll', { format: 'PDF' }) }}</el-dropdown-item>
               <el-dropdown-item :disabled="!doc.activeEndpoint" command="ep-md">
-                导出当前接口 (Markdown)
+                {{ t('layout.exportCurrent', { format: 'Markdown' }) }}
               </el-dropdown-item>
               <el-dropdown-item :disabled="!doc.activeEndpoint" command="ep-html">
-                导出当前接口 (HTML)
+                {{ t('layout.exportCurrent', { format: 'HTML' }) }}
               </el-dropdown-item>
               <el-dropdown-item :disabled="!doc.activeEndpoint" command="ep-docx">
-                导出当前接口 (Word)
+                {{ t('layout.exportCurrent', { format: 'Word' }) }}
               </el-dropdown-item>
               <el-dropdown-item :disabled="!doc.activeEndpoint" command="ep-pdf">
-                导出当前接口 (PDF)
+                {{ t('layout.exportCurrent', { format: 'PDF' }) }}
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -184,7 +190,7 @@ function onExport(cmd: string): void {
         <el-alert
           v-if="doc.error"
           type="error"
-          :title="`文档加载失败：${doc.error}`"
+          :title="t('layout.loadFailed', { message: errorMessage })"
           :closable="false"
         />
         <el-skeleton v-else-if="doc.loading" :rows="8" animated />
@@ -202,7 +208,7 @@ function onExport(cmd: string): void {
             />
             <el-empty
               v-if="!doc.isHomeActive && !doc.isGlobalParamsActive && !doc.activeCustomDoc && !doc.activeEndpoint"
-              description="从左侧选择接口打开标签"
+              :description="t('common.selectEndpoint')"
             />
           </div>
         </template>
@@ -254,6 +260,10 @@ function onExport(cmd: string): void {
 }
 .doc-search {
   width: 300px;
+}
+/* 英文占位符更长（Search endpoints (path / name / method)），适当放宽避免截断 */
+.doc-search:lang(en) {
+  width: 340px;
 }
 .doc-body {
   flex: 1;

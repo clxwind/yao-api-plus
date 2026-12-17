@@ -34,7 +34,8 @@ def test_demo_app_mounts_docs_at_contract_path():
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert 'id="app"' in r.text
-    assert "<title>YaoDoc 文档</title>" in r.text
+    # 静态标题为语言中性的品牌名，运行时由前端按当前语言回退（YaoDoc 文档 / YaoDoc Docs），业务标题优先
+    assert "<title>YaoDoc</title>" in r.text
     # 资源引用为相对路径（同一产物可挂任意路径），不存在旧的绝对前缀
     assert "./assets/" in r.text
     assert "/docs/yao-api/" not in r.text

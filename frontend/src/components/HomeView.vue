@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import MarkdownIt from 'markdown-it'
+import { Translation } from 'vue-i18n'
 import { useDocStore } from '@/store/doc'
+import { groupDisplayName, useI18n } from '@/i18n'
 import MethodBadge from './MethodBadge.vue'
 import type { HttpMethod } from '@/types/openapi'
 import { resolveAutomaticBaseUrl } from '@/utils/baseUrl'
 
 const doc = useDocStore()
+const { t } = useI18n()
 const md = new MarkdownIt()
 
 const info = computed(() => doc.spec?.info)
@@ -14,7 +17,7 @@ const descriptionHtml = computed(() =>
   info.value?.description ? md.render(info.value.description) : ''
 )
 const specVersion = computed(() => doc.spec?.openapi ?? '3.1.0')
-const displayTitle = computed(() => info.value?.title || doc.title || 'API 文档')
+const displayTitle = computed(() => info.value?.title || doc.title || t('app.apiDocs'))
 
 interface ServerInfo {
   host: string
@@ -43,7 +46,7 @@ const serverInfo = computed<ServerInfo>(() => {
       host: '-',
       basePath: '-',
       rawUrl: base.raw ?? doc.spec?.servers?.[0]?.url ?? '/',
-      error: base.error ?? '无法解析全局服务地址'
+      error: base.error ?? t('home.unresolvedServer')
     }
   }
   try {
@@ -59,7 +62,7 @@ const serverInfo = computed<ServerInfo>(() => {
       host: '-',
       basePath: '-',
       rawUrl: base.url,
-      error: '无法解析全局服务地址'
+      error: t('home.unresolvedServer')
     }
   }
 })
@@ -74,7 +77,10 @@ const methodStats = computed(() => {
 
 const totalEndpoints = computed(() => doc.allEndpoints.length)
 const groupRows = computed(() =>
-  doc.groups.map((g) => ({ name: g.name, count: g.endpoints.length }))
+  doc.groups.map((g) => {
+    const name = groupDisplayName(g.name)
+    return { key: g.name, name, count: g.endpoints.length }
+  })
 )
 
 /** 元数据片段：text 以插值渲染；link 仅允许 http(s) / mailto，防止 javascript: 等协议注入 */
@@ -83,6 +89,8 @@ interface MetaPart {
   href?: string
 }
 interface MetaRow {
+  /** 稳定标识（v-for key），不使用翻译后的标签 */
+  id: 'contact' | 'license' | 'terms'
   label: string
   parts: MetaPart[]
 }
@@ -118,17 +126,17 @@ const metadataRows = computed<MetaRow[]>(() => {
       const href = safeHref(c.url, 'url')
       parts.push(href ? { text: c.url, href } : { text: c.url })
     }
-    rows.push({ label: '作者 / 联系', parts })
+    rows.push({ id: 'contact', label: t('home.contact'), parts })
   }
   const l = info.value?.license
   if (l && l.name) {
     const href = safeHref(l.url, 'url')
-    rows.push({ label: '许可证', parts: [href ? { text: l.name, href } : { text: l.name }] })
+    rows.push({ id: 'license', label: t('home.license'), parts: [href ? { text: l.name, href } : { text: l.name }] })
   }
   const tos = info.value?.termsOfService
   if (tos) {
     const href = safeHref(tos, 'url')
-    rows.push({ label: 'API 服务条款', parts: [href ? { text: tos, href } : { text: tos }] })
+    rows.push({ id: 'terms', label: t('home.terms'), parts: [href ? { text: tos, href } : { text: tos }] })
   }
   return rows
 })
@@ -152,14 +160,14 @@ const metadataRows = computed<MetaRow[]>(() => {
         class="hero-desc markdown-body"
         v-html="descriptionHtml"
       />
-      <p v-else class="hero-desc muted">暂无简介，可在 FastAPI 中设置 description，或传给 YaoDoc(description="...")</p>
+      <p v-else class="hero-desc muted">{{ t('home.noDescription') }}</p>
     </div>
 
     <!-- 服务信息 -->
     <el-card shadow="never" class="home-card">
       <template #header>
         <div class="card-header">
-          <span class="card-title">服务信息</span>
+          <span class="card-title">{{ t('home.serverInfo') }}</span>
           <span class="card-sub">{{ serverInfo.rawUrl }}</span>
         </div>
       </template>
@@ -169,31 +177,33 @@ const metadataRows = computed<MetaRow[]>(() => {
         class="server-alert"
         type="error"
         :closable="false"
-        :title="`全局服务地址解析失败：${serverInfo.error}`"
+        :title="t('home.serverResolveFailed', { message: serverInfo.error })"
       />
       <div class="server-grid">
         <div class="server-item">
-          <div class="server-label">Host</div>
+          <div class="server-label">{{ t('home.host') }}</div>
           <div class="server-value">
             <code>{{ serverInfo.host }}</code>
           </div>
         </div>
         <div class="server-item">
-          <div class="server-label">Base Path</div>
+          <div class="server-label">{{ t('home.basePath') }}</div>
           <div class="server-value">
             <code>{{ serverInfo.basePath || '/' }}</code>
           </div>
         </div>
       </div>
-      <p class="server-note">
-        以上为基于 OpenAPI 全局 <code>servers</code> 与部署前缀解析的默认服务信息；具体接口可使用 Operation / Path Item
-        servers 或调试区手动 Base URL 覆盖，本信息不代表所有接口的唯一请求目标。
-      </p>
+      <!-- 占位符以 <code> 插槽渲染，句子本身按当前语言翻译（Translation 即 vue-i18n 的 i18n-t，显式导入） -->
+      <Translation keypath="home.serverInfoNote" tag="p" class="server-note" scope="global">
+        <template #servers><code>servers</code></template>
+        <template #operationServers><code>Operation / Path Item servers</code></template>
+        <template #baseUrl><code>Base URL</code></template>
+      </Translation>
 
       <el-divider v-if="metadataRows.length" class="meta-divider" />
 
       <div v-if="metadataRows.length" class="meta-list">
-        <div v-for="row in metadataRows" :key="row.label" class="meta-row">
+        <div v-for="row in metadataRows" :key="row.id" class="meta-row">
           <span class="meta-label">{{ row.label }}</span>
           <span class="meta-value">
             <template v-for="(part, i) in row.parts" :key="i">
@@ -209,12 +219,12 @@ const metadataRows = computed<MetaRow[]>(() => {
     <!-- 接口统计 -->
     <el-card shadow="never" class="home-card">
       <template #header>
-        <span class="card-title">接口统计</span>
+        <span class="card-title">{{ t('home.stats') }}</span>
       </template>
       <div class="stats-grid">
         <div class="stat-total">
           <div class="stat-total-num">{{ totalEndpoints }}</div>
-          <div class="stat-total-label">接口总数</div>
+          <div class="stat-total-label">{{ t('home.total') }}</div>
         </div>
         <div class="stat-methods">
           <div v-for="(count, method) in methodStats" :key="method" class="stat-chip">
@@ -223,7 +233,7 @@ const metadataRows = computed<MetaRow[]>(() => {
           </div>
           <el-empty
             v-if="!Object.keys(methodStats).length"
-            description="暂无接口"
+            :description="t('home.noEndpoints')"
             :image-size="48"
             class="stat-empty"
           />
@@ -234,13 +244,13 @@ const metadataRows = computed<MetaRow[]>(() => {
     <!-- 分组信息 -->
     <el-card shadow="never" class="home-card">
       <template #header>
-        <span class="card-title">分组信息</span>
+        <span class="card-title">{{ t('home.groups') }}</span>
       </template>
-      <el-table v-if="doc.groups.length" :data="groupRows" size="small" class="group-table">
-        <el-table-column prop="name" label="分组" min-width="200" />
-        <el-table-column prop="count" label="接口数" width="100" align="right" />
+      <el-table v-if="doc.groups.length" :data="groupRows" row-key="key" size="small" class="group-table">
+        <el-table-column prop="name" :label="t('home.groupName')" min-width="200" />
+        <el-table-column prop="count" :label="t('home.endpointCount')" width="100" align="right" />
       </el-table>
-      <el-empty v-else description="暂无分组" :image-size="56" />
+      <el-empty v-else :description="t('home.noGroups')" :image-size="56" />
     </el-card>
   </div>
 </template>
@@ -366,6 +376,10 @@ const metadataRows = computed<MetaRow[]>(() => {
   flex: none;
   width: 100px;
   color: var(--yaodoc-muted);
+}
+/* 英文标签更长（Author / Contact），放宽标签列避免换行 */
+.meta-label:lang(en) {
+  width: 130px;
 }
 .meta-value {
   color: var(--yaodoc-text);

@@ -22,7 +22,16 @@ const METHOD_ORDER: HttpMethod[] = [
   'trace'
 ]
 
-const UNGROUPED = '(未分组)'
+/**
+ * 未标记 tags 的接口所归入的分组名。
+ * 作为稳定的内部标识保留（expandedTags、树节点 key、group_order 匹配、导出标题均以其为准），
+ * 界面显示时由 i18n 翻译（见 isUngrouped），不要把翻译后的文案写入分组名。
+ */
+export const UNGROUPED = '(未分组)'
+
+export function isUngrouped(name: string | undefined): boolean {
+  return name === UNGROUPED
+}
 
 // 读取接口的扩展排序键：优先 x-yao-api-order（YaoDoc 保留的既有扩展键），兼容标准 x-order。
 function readOrder(obj: unknown): number | undefined {

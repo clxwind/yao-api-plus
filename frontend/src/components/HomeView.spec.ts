@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 /** HomeView 元数据渲染：info.contact / license / termsOfService 来自 OpenAPI（可能来自聚合的第三方），不得注入 HTML 或 javascript: 链接 */
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import HomeView from './HomeView.vue'
 import { useDocStore } from '@/store/doc'
+import { normalizeSpec } from '@/utils/openapi-normalize'
+import { appPlugins, useLocale } from '@/test/helpers'
+import { setLocale } from '@/i18n'
 import type { DocConfig, OpenAPISpec } from '@/types/openapi'
 
 function mountWithInfo(
@@ -22,11 +24,16 @@ function mountWithInfo(
     paths: {},
     ...specExtra
   } as unknown as OpenAPISpec
+  if (specExtra.paths) doc.groups = normalizeSpec(doc.spec, config)
   doc.config = config
-  return mount(HomeView, { global: { plugins: [ElementPlus, pinia] } })
+  return mount(HomeView, { global: appPlugins(pinia) })
 }
 
 describe('HomeView 元数据安全渲染', () => {
+  beforeEach(() => {
+    useLocale('zh-CN')
+  })
+
   it('javascript: / data: 链接降级为纯文本，不生成 <a href="javascript:...">', () => {
     const w = mountWithInfo({
       contact: { name: '<img src=x onerror=alert(1)>', url: 'javascript:alert(1)', email: 'javascript:alert(2)' },
@@ -72,6 +79,10 @@ describe('HomeView 元数据安全渲染', () => {
 describe('HomeView 全局服务信息', () => {
   const ORIGIN = window.location.origin
 
+  beforeEach(() => {
+    useLocale('zh-CN')
+  })
+
   function serverValues(w: ReturnType<typeof mountWithInfo>) {
     const values = w.findAll('.server-value').map((v) => v.text().trim())
     return { host: values[0], basePath: values[1] }
@@ -106,5 +117,58 @@ describe('HomeView 全局服务信息', () => {
     expect(w.find('.server-alert').text()).toContain('全局服务地址解析失败')
     expect(w.find('.server-alert').text()).toContain('默认值')
     expect(serverValues(w)).toEqual({ host: '-', basePath: '-' })
+  })
+})
+
+describe('HomeView 界面语言', () => {
+  beforeEach(() => {
+    useLocale('zh-CN')
+  })
+
+  it('工具自身文案随语言切换；业务标题 / 分组名原样显示，「(未分组)」按语言翻译；说明段落以 <code> 渲染占位符', async () => {
+    const w = mountWithInfo(
+      { contact: { name: 'team', email: 'a@example.com' }, license: { name: 'MIT' } },
+      {},
+      {
+        paths: {
+          '/a': { get: { tags: ['订单'], summary: 'A' } },
+          '/c': { post: { summary: 'C' } }
+        }
+      }
+    )
+    await flushPromises() // el-table 表体异步渲染
+    // 中文：卡片标题、元数据标签、分组表
+    expect(w.findAll('.card-title').map((c) => c.text())).toEqual(['服务信息', '接口统计', '分组信息'])
+    expect(w.findAll('.meta-label').map((c) => c.text())).toEqual(['作者 / 联系', '许可证'])
+    const names = w.findAll('.group-table .el-table__body td:first-child').map((td) => td.text())
+    expect(names).toEqual(['(未分组)', '订单']) // 分组按名称排序
+    expect(w.find('.server-note code').exists()).toBe(true)
+
+    setLocale('en-US')
+    await w.vm.$nextTick()
+    await flushPromises()
+    expect(w.findAll('.card-title').map((c) => c.text())).toEqual(['Server Info', 'Endpoint Stats', 'Groups'])
+    expect(w.findAll('.meta-label').map((c) => c.text())).toEqual(['Author / Contact', 'License'])
+    // 业务分组名不变，工具生成的分组名翻译
+    const namesEn = w.findAll('.group-table .el-table__body td:first-child').map((td) => td.text())
+    expect(namesEn).toEqual(['(Ungrouped)', '订单'])
+    // 说明段落：英文句子 + <code> 占位符
+    const note = w.find('.server-note')
+    expect(note.text()).toContain('resolved from the OpenAPI root servers and the deployment prefix')
+    expect(note.findAll('code').map((c) => c.text())).toEqual(['servers', 'Operation / Path Item servers', 'Base URL'])
+    expect(w.find('.stat-total-label').text()).toBe('Endpoints')
+    w.unmount()
+  })
+
+  it('无简介时的占位提示与标题回退按语言翻译；业务标题优先', async () => {
+    // 首页标题优先 OpenAPI info.title；info.title 为空时回退 config.title（业务标题，不翻译）
+    const w = mountWithInfo({ title: '' }, { title: '订单服务 API' })
+    expect(w.find('.hero-title').text()).toBe('订单服务 API')
+    expect(w.find('.hero-desc').text()).toContain('暂无简介')
+    setLocale('en-US')
+    await w.vm.$nextTick()
+    expect(w.find('.hero-title').text()).toBe('订单服务 API')
+    expect(w.find('.hero-desc').text()).toContain('No description yet')
+    w.unmount()
   })
 })

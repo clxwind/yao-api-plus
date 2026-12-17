@@ -26,9 +26,16 @@ const DATA_PROXY = Object.fromEntries(
   ])
 )
 
+// vue-i18n 构建期特性开关：仅使用 Composition API（去掉 legacy API 代码），生产剥离 devtools 钩子。
+// 三份 Vite 配置（vite.config.ts / vite.build.config.mts / vitest.config.ts）必须保持一致。
 export default defineConfig({
   plugins: [vue()],
   base: '/yaodoc/',
+  define: {
+    __VUE_I18N_LEGACY_API__: 'false',
+    __VUE_I18N_FULL_INSTALL__: 'false',
+    __INTLIFY_PROD_DEVTOOLS__: 'false'
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

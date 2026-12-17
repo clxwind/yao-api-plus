@@ -1,23 +1,36 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useDocStore, HOME_TAB_ID } from './doc'
-import { fetchOpenApi } from '@/api/openapi'
+import { fetchOpenApi, fetchConfig } from '@/api/openapi'
+import { useLocale } from '@/test/helpers'
+import { formatMessage, setLocale } from '@/i18n'
 import type { OpenAPISpec } from '@/types/openapi'
 
 // 数据层全部 mock：这里只验证展开态 / 标签页 / 搜索的状态流转，不关心取数细节。
-vi.mock('@/api/openapi', () => ({
-  fetchOpenApi: vi.fn(),
-  fetchConfig: vi.fn().mockResolvedValue({}),
-  fetchAuth: vi.fn().mockResolvedValue({ required: false, type: 'basic' }),
-  isAuthError: () => false,
-  isRateLimited: () => false,
-  setAuthToken: vi.fn(),
-  getAuthToken: () => null,
-  clearAuthToken: vi.fn(),
-  basicCredentials: () => ''
-}))
+// 保留真实的 describeFetchError / isAuthError 等纯函数，仅替换网络请求与凭证读写。
+vi.mock('@/api/openapi', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/openapi')>()
+  return {
+    ...mod,
+    fetchOpenApi: vi.fn(),
+    fetchConfig: vi.fn().mockResolvedValue({}),
+    fetchAuth: vi.fn().mockResolvedValue({ required: false, type: 'basic' }),
+    setAuthToken: vi.fn(),
+    getAuthToken: () => null,
+    clearAuthToken: vi.fn(),
+    basicCredentials: () => ''
+  }
+})
+
+let pinia: Pinia
+
+// 每个用例独立的 Pinia；用例结束后释放，避免旧 store 的 document.title 监听器在切换语言时继续写入
+function freshPinia(): void {
+  pinia = createPinia()
+  setActivePinia(pinia)
+}
 
 const spec = {
   openapi: '3.1.0',
@@ -31,8 +44,9 @@ const spec = {
 describe('doc store · 左侧分组默认折叠', () => {
   beforeEach(() => {
     vi.mocked(fetchOpenApi).mockResolvedValue(spec)
-    setActivePinia(createPinia())
+    freshPinia()
   })
+  afterEach(() => disposePinia(pinia))
 
   it('加载后所有分组默认收起；手动展开 / 收起记录在 expandedTags', async () => {
     const doc = useDocStore()
@@ -91,8 +105,10 @@ describe('doc store · 左侧分组默认折叠', () => {
 describe('doc store · 浏览器标签页标题', () => {
   beforeEach(() => {
     vi.mocked(fetchOpenApi).mockResolvedValue(spec)
-    setActivePinia(createPinia())
+    freshPinia()
+    useLocale('zh-CN')
   })
+  afterEach(() => disposePinia(pinia))
 
   it('优先使用业务系统文档标题（config.title → OpenAPI info.title），无有效标题时回退「YaoDoc 文档」', async () => {
     const doc = useDocStore()
@@ -123,5 +139,55 @@ describe('doc store · 浏览器标签页标题', () => {
     await nextTick()
     expect(doc.documentTitle).toBe('YaoDoc 文档')
     expect(document.title).toBe('YaoDoc 文档')
+  })
+
+  it('默认标题随语言切换（YaoDoc 文档 / YaoDoc Docs）；业务标题不受语言影响', async () => {
+    const doc = useDocStore()
+    expect(doc.title).toBe('API 文档')
+    expect(doc.documentTitle).toBe('YaoDoc 文档')
+    setLocale('en-US', { persist: false })
+    await nextTick()
+    expect(doc.title).toBe('API Docs')
+    expect(doc.documentTitle).toBe('YaoDoc Docs')
+    expect(document.title).toBe('YaoDoc Docs')
+    // 业务标题优先且不翻译
+    doc.config = { title: '订单服务 API' }
+    await nextTick()
+    expect(document.title).toBe('订单服务 API')
+    setLocale('zh-CN', { persist: false })
+    await nextTick()
+    expect(document.title).toBe('订单服务 API')
+  })
+})
+
+describe('doc store · 加载失败原因保存为消息描述符', () => {
+  beforeEach(() => {
+    freshPinia()
+    useLocale('zh-CN')
+  })
+  afterEach(() => disposePinia(pinia))
+
+  it('非 HTTP 错误（如网络不可达的 axios 错误）→ errors.network，由视图按语言渲染', async () => {
+    const doc = useDocStore()
+    const axiosLike = Object.assign(new Error('Network Error'), { isAxiosError: true, response: undefined })
+    vi.mocked(fetchOpenApi).mockRejectedValueOnce(axiosLike)
+    await expect(doc.load()).rejects.toThrow('Network Error')
+    expect(doc.error).toEqual({ key: 'errors.network' })
+    expect(formatMessage(doc.error)).toBe('网络错误，无法连接文档服务')
+    setLocale('en-US', { persist: false })
+    expect(formatMessage(doc.error)).toBe('Network error: unable to reach the docs service')
+  })
+
+  it('HTTP 错误 → 带状态码；未知错误 → 原样透出消息', async () => {
+    const doc = useDocStore()
+    vi.mocked(fetchOpenApi).mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } })
+    )
+    await expect(doc.load()).rejects.toThrow()
+    expect(formatMessage(doc.error)).toBe('请求失败（HTTP 503）')
+    vi.mocked(fetchOpenApi).mockRejectedValueOnce(new Error('boom'))
+    vi.mocked(fetchConfig).mockResolvedValueOnce({})
+    await expect(doc.load()).rejects.toThrow('boom')
+    expect(formatMessage(doc.error)).toBe('boom')
   })
 })

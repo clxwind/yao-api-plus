@@ -5,21 +5,22 @@ import { readLocal, writeLocal } from './instanceStorage'
 // UI 偏好状态层：主题皮肤 + 左侧树收起态。与文档数据状态（doc store）解耦。
 // 通过 CSS 变量（data-theme）与 html.dark 类驱动换肤，并按文档实例持久化到 localStorage
 // （store/instanceStorage.ts）：同源下不同文档实例的界面偏好互不干扰。
+// 界面语言不在此维护：唯一状态来源是 vue-i18n（见 i18n/index.ts），避免双向同步。
 
 export type ThemeKey = 'blue' | 'green' | 'rose' | 'dark'
 
 export interface ThemeMeta {
   key: ThemeKey
-  label: string
   color: string // 皮肤选择器中展示的色块
   dark: boolean
 }
 
+// 只保留稳定 key；显示名由 i18n 的 theme.* 在渲染时翻译
 export const THEMES: ThemeMeta[] = [
-  { key: 'blue', label: '默认蓝', color: '#1677ff', dark: false },
-  { key: 'green', label: '翠绿', color: '#18a058', dark: false },
-  { key: 'rose', label: '霞红', color: '#f04866', dark: false },
-  { key: 'dark', label: '暗色', color: '#141414', dark: true }
+  { key: 'blue', color: '#1677ff', dark: false },
+  { key: 'green', color: '#18a058', dark: false },
+  { key: 'rose', color: '#f04866', dark: false },
+  { key: 'dark', color: '#141414', dark: true }
 ]
 
 const THEME_KEY = 'ui-theme'

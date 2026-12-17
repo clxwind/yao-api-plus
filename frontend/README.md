@@ -13,8 +13,10 @@ frontend/
 │   ├── api/                    # 文档数据接口、文档基址解析、在线调试请求层
 │   ├── assets/                 # 站点图标等资源
 │   ├── components/             # 布局、分组树、接口详情、调试区、导出相关组件
+│   ├── i18n/                   # 界面国际化：语言识别、消息资源（zh-CN / en-US）、Element Plus 语言同步
 │   ├── store/                  # Pinia 状态、实例级浏览器存储隔离
 │   ├── styles/                 # 全局与 Schema 表格样式
+│   ├── test/                   # 组件测试公共辅助（插件安装、固定语言）
 │   ├── types/                  # OpenAPI 3.1 类型与视图模型
 │   ├── utils/                  # Base URL 解析、Schema 解析/示例、导出等纯函数
 │   ├── App.vue / main.ts       # 入口
@@ -70,7 +72,7 @@ npm run typecheck   # vue-tsc --noEmit
 npm test            # vitest run
 ```
 
-前端测试覆盖 Base URL 解析、请求安全、Schema 解析、存储隔离、关键组件交互与实际构建产物契约。
+前端测试覆盖 Base URL 解析、请求安全、Schema 解析、存储隔离、语言识别与切换（含 Element Plus 文案同步、切换不丢失状态）、关键组件交互与实际构建产物契约。组件测试通过 `src/test/helpers.ts` 安装 Element Plus + Pinia + i18n 并默认固定为 zh-CN。
 
 ## 脚本
 

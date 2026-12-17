@@ -3,9 +3,11 @@ import { nextTick, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { Close, HomeFilled } from '@element-plus/icons-vue'
 import { useDocStore, HOME_TAB_ID } from '@/store/doc'
+import { useI18n } from '@/i18n'
 import MethodBadge from './MethodBadge.vue'
 
 const store = useDocStore()
+const { t } = useI18n()
 const tabBarRef = ref<HTMLElement | null>(null)
 
 // 将当前选中标签滚动至可视区域内（仅在未完整可见时才滚动，避免无意义跳动）
@@ -54,11 +56,11 @@ function handleClose(id: string, event: MouseEvent): void {
 
 function handleContextMenu(id: string, event: MouseEvent): void {
   // 预留右键菜单：关闭其他 / 关闭全部
-  // 这里先用 EP MessageBox 简单实现
+  // 这里先用 EP MessageBox 简单实现；按钮文案按当前语言提供
   event.preventDefault()
-  ElMessageBox.confirm('关闭其他标签，仅保留当前标签？', '标签操作', {
-    confirmButtonText: '关闭其他',
-    cancelButtonText: '关闭全部',
+  ElMessageBox.confirm(t('common.closeOthersConfirm'), t('common.tabOps'), {
+    confirmButtonText: t('common.closeOthers'),
+    cancelButtonText: t('common.closeAll'),
     distinguishCancelAndClose: true,
     type: 'warning'
   })
@@ -79,7 +81,7 @@ function handleContextMenu(id: string, event: MouseEvent): void {
       <el-icon class="tab-badge">
         <HomeFilled />
       </el-icon>
-      <span class="tab-title">主页</span>
+      <span class="tab-title">{{ t('common.home') }}</span>
     </div>
     <div
       v-for="tab in store.openTabs"

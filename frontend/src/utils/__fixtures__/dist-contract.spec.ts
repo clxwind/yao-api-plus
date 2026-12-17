@@ -34,7 +34,8 @@ describe('路径契约（统一挂载路径 /yaodoc）', () => {
 
   it('内置前端 index.html 的资源引用均为 ./assets/ 相对路径且文件存在（同一产物可挂任意路径）', () => {
     const index = read('src/yaodoc/ui/dist/index.html')
-    expect(index).toContain('<title>YaoDoc 文档</title>')
+    // 静态标题为语言中性的品牌名；运行时由前端按当前语言回退（YaoDoc 文档 / YaoDoc Docs），业务标题优先
+    expect(index).toContain('<title>YaoDoc</title>')
     const refs = [...index.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)].map((m) => m[1])
     expect(refs.length).toBeGreaterThanOrEqual(3) // js + css + favicon
     // 不允许任何绝对路径资源引用（否则自定义挂载路径会白屏）

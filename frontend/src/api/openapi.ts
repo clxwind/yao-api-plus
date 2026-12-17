@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { OpenAPISpec, DocConfig } from '@/types/openapi'
+import type { MessageDescriptor } from '@/i18n'
 import { resolveDocsBase } from './docsBase'
 import { instanceId, readSession, writeSession } from '@/store/instanceStorage'
 
@@ -60,6 +61,21 @@ export function isAuthError(e: unknown): boolean {
 /** 登录失败次数过多被限速（服务端 429） */
 export function isRateLimited(e: unknown): boolean {
   return axios.isAxiosError(e) && e.response?.status === 429
+}
+
+/**
+ * 把文档数据接口的加载错误转成消息描述符（延迟到渲染时按当前语言翻译）：
+ * - 有响应：带 HTTP 状态码的提示（401 / 429 由登录流程单独处理，不会走到这里）；
+ * - 无响应：网络不可达；
+ * - 其他：原样透出错误消息。
+ */
+export function describeFetchError(e: unknown): MessageDescriptor {
+  if (axios.isAxiosError(e)) {
+    if (e.response) return { key: 'errors.http', params: { status: e.response.status } }
+    return { key: 'errors.network' }
+  }
+  const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  return message ? { key: 'errors.unexpected', params: { message } } : { key: 'errors.loadFailed' }
 }
 
 /** 内部数据接口地址：按当前文档页面 URL 解析（非浏览器环境回退为相对路径） */

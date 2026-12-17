@@ -14,11 +14,15 @@ import {
 } from '@/api/openapi'
 import { normalizeSpec } from '@/utils/openapi-normalize'
 import { useGlobalParamsStore } from './globalParams'
+import { describeFetchError } from '@/api/openapi'
+import { translate, type MessageDescriptor } from '@/i18n'
 
 // 状态层：封装文档加载、规格归一化、搜索与 Tab 工作区。
 // 视图组件只消费 computed，不感知数据来源（mock / 后端）。
 // 文档登录由后端 HTTP Basic 负责；前端管理 Basic 凭证（会话级），并提供
 // 登录页编排：启动时先查当前实例的 auth.json，需要登录则展示登录页，否则直接进首页。
+// 界面文案：store 中不保存翻译后的文本；默认标题按当前语言计算，
+// 错误原因保存为消息描述符（MessageDescriptor），由视图在渲染时翻译。
 
 export const HOME_TAB_ID = '__home__'
 export const GLOBAL_PARAMS_TAB_ID = '__global_params__'
@@ -26,7 +30,6 @@ export const CUSTOM_DOC_TAB_PREFIX = '__custom__'
 
 export interface SpecialTab {
   id: string
-  label: string
   type: 'global-params' | 'custom-doc'
   docIndex?: number
 }
@@ -36,12 +39,12 @@ export const useDocStore = defineStore('doc', () => {
   const config = ref<DocConfig>({})
   const groups = ref<TagGroup[]>([])
   const loading = ref(false)
-  const error = ref<string | null>(null)
+  const error = ref<MessageDescriptor | null>(null)
 
   // 文档登录状态
   const authRequired = ref(false) // 后端是否要求登录
-  const authed = ref(false) // 当前会话是否已通过鉴权
-  const authError = ref<string | null>(null) // 登录失败提示
+  const authed = ref(false) // 当前会话已通过鉴权
+  const authError = ref<MessageDescriptor | null>(null) // 登录失败提示（延迟翻译）
   const authBusy = ref(false) // 登录请求进行中
 
   // 展开态：记录哪些分组当前处于展开（接口可见）。默认加载后全部折叠，
@@ -72,7 +75,7 @@ export const useDocStore = defineStore('doc', () => {
       specialTabs.value = []
       activeTabId.value = HOME_TAB_ID
     } catch (e) {
-      error.value = e instanceof Error ? e.message : '文档加载失败'
+      error.value = describeFetchError(e)
       throw e
     } finally {
       loading.value = false
@@ -115,7 +118,7 @@ export const useDocStore = defineStore('doc', () => {
           clearAuthToken()
           authed.value = false
         } else {
-          error.value = e instanceof Error ? e.message : '文档加载失败'
+          error.value = describeFetchError(e)
         }
         return
       }
@@ -136,12 +139,13 @@ export const useDocStore = defineStore('doc', () => {
     } catch (e) {
       clearAuthToken()
       authed.value = false
+      // 失败原因只保存描述符，由登录页按当前语言渲染（切换语言后提示随之更新）
       if (isRateLimited(e)) {
-        authError.value = '登录尝试过于频繁，请稍后再试'
+        authError.value = { key: 'errors.rateLimited' }
       } else if (isAuthError(e)) {
-        authError.value = '用户名或密码错误，请重试'
+        authError.value = { key: 'errors.invalidCredentials' }
       } else {
-        error.value = e instanceof Error ? e.message : '登录失败'
+        authError.value = describeFetchError(e)
       }
       return false
     } finally {
@@ -173,17 +177,17 @@ export const useDocStore = defineStore('doc', () => {
     return config.value.custom_docs?.[idx] ?? null
   })
 
-  const title = computed(() => config.value.title ?? spec.value?.info.title ?? 'API 文档')
+  const title = computed(() => config.value.title ?? spec.value?.info.title ?? translate('app.apiDocs'))
 
   // 浏览器标签页标题：优先使用当前业务系统的文档标题（config.title → OpenAPI info.title），
   // 便于同时打开多个项目的文档时区分；尚无有效标题（未加载、登录页、未配置或为空白）时
-  // 回退为 index.html 的默认标题「YaoDoc 文档」。沿用现有标题配置，不新增参数。
-  const FALLBACK_DOCUMENT_TITLE = 'YaoDoc 文档'
+  // 回退为工具自身的默认标题（按当前语言：YaoDoc 文档 / YaoDoc Docs，静态 index.html 仅作首屏占位）。
+  // 沿用现有标题配置，不新增参数。
   const documentTitle = computed(() => {
     const isValid = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
     // 空白的 title 视为未配置，继续尝试 OpenAPI info.title
     const raw = isValid(config.value.title) ? config.value.title : spec.value?.info?.title
-    return isValid(raw) ? raw.trim() : FALLBACK_DOCUMENT_TITLE
+    return isValid(raw) ? raw.trim() : translate('app.docTitle')
   })
   if (typeof document !== 'undefined') {
     watch(documentTitle, (t) => void (document.title = t), { immediate: true })
@@ -262,9 +266,10 @@ export const useDocStore = defineStore('doc', () => {
     }
   }
 
+  // 特殊标签只保存稳定标识，不保存显示文案（全局参数页标题由视图按当前语言渲染）
   function openGlobalParams(): void {
     if (!specialTabs.value.some((t) => t.id === GLOBAL_PARAMS_TAB_ID)) {
-      specialTabs.value.push({ id: GLOBAL_PARAMS_TAB_ID, label: '全局参数设置', type: 'global-params' })
+      specialTabs.value.push({ id: GLOBAL_PARAMS_TAB_ID, type: 'global-params' })
     }
     activeTabId.value = GLOBAL_PARAMS_TAB_ID
   }
@@ -275,7 +280,7 @@ export const useDocStore = defineStore('doc', () => {
     if (!doc) return
     const id = `${CUSTOM_DOC_TAB_PREFIX}${index}`
     if (!specialTabs.value.some((t) => t.id === id)) {
-      specialTabs.value.push({ id, label: doc.name, type: 'custom-doc', docIndex: index })
+      specialTabs.value.push({ id, type: 'custom-doc', docIndex: index })
     }
     activeTabId.value = id
   }

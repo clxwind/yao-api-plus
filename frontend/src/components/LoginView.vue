@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { User, Lock } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
+import { formatMessage, useI18n } from '@/i18n'
+import LanguageSwitcher from './LanguageSwitcher.vue'
 
 const doc = useDocStore()
+const { t } = useI18n()
 const username = ref('')
 const password = ref('')
 const userInput = ref<InstanceType<typeof import('element-plus')['ElInput']> | null>(null)
+
+// 登录失败原因：store 只保存消息描述符，这里按当前语言渲染（切换语言后提示随之更新）
+const authErrorText = computed(() => formatMessage(doc.authError))
 
 onMounted(() => {
   // 进入登录页即聚焦用户名输入框
@@ -22,20 +28,25 @@ async function onSubmit(): Promise<void> {
 <template>
   <div class="login-wrap">
     <div class="login-card">
+      <!-- 语言切换：登录页无顶部操作区，单独提供入口；切换不重置已输入内容 -->
+      <div class="login-locale">
+        <LanguageSwitcher />
+      </div>
+
       <div class="login-brand">
         <span class="login-logo">YaoDoc</span>
-        <span class="login-brand-text">API 文档</span>
+        <span class="login-brand-text">{{ t('app.apiDocs') }}</span>
       </div>
 
       <h1 class="login-title">{{ doc.title }}</h1>
-      <p class="login-sub">请输入用户名和密码以访问接口文档</p>
+      <p class="login-sub">{{ t('login.subtitle') }}</p>
 
       <el-alert
         v-if="doc.authError"
         class="login-err"
         type="error"
         :closable="false"
-        :title="doc.authError"
+        :title="authErrorText"
       />
 
       <el-form @submit.prevent="onSubmit" label-position="top">
@@ -45,8 +56,9 @@ async function onSubmit(): Promise<void> {
             v-model="username"
             size="large"
             :prefix-icon="User"
-            placeholder="用户名"
+            :placeholder="t('login.username')"
             autocomplete="username"
+            data-testid="login-username"
             @keyup.enter="onSubmit"
           />
         </el-form-item>
@@ -57,8 +69,9 @@ async function onSubmit(): Promise<void> {
             type="password"
             show-password
             :prefix-icon="Lock"
-            placeholder="密码"
+            :placeholder="t('login.password')"
             autocomplete="current-password"
+            data-testid="login-password"
             @keyup.enter="onSubmit"
           />
         </el-form-item>
@@ -69,11 +82,11 @@ async function onSubmit(): Promise<void> {
           :loading="doc.authBusy"
           @click="onSubmit"
         >
-          登 录
+          {{ t('login.submit') }}
         </el-button>
       </el-form>
 
-      <div class="login-foot">YaoDoc · REST API 文档中心</div>
+      <div class="login-foot">{{ t('login.footer') }}</div>
     </div>
   </div>
 </template>
@@ -91,6 +104,7 @@ async function onSubmit(): Promise<void> {
   transition: background 0.2s ease;
 }
 .login-card {
+  position: relative;
   width: 384px;
   max-width: 92%;
   background: var(--yaodoc-panel);
@@ -99,6 +113,11 @@ async function onSubmit(): Promise<void> {
   padding: 34px 30px 24px;
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.08);
   transition: background 0.2s ease, border-color 0.2s ease;
+}
+.login-locale {
+  position: absolute;
+  top: 8px;
+  right: 10px;
 }
 .login-brand {
   display: flex;
@@ -135,6 +154,10 @@ async function onSubmit(): Promise<void> {
 .login-btn {
   width: 100%;
   letter-spacing: 4px;
+}
+/* 英文按钮文案不使用中文字距 */
+.login-btn:lang(en) {
+  letter-spacing: normal;
 }
 .login-foot {
   margin-top: 18px;

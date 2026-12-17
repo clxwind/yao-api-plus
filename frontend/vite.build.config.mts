@@ -10,9 +10,15 @@ import { fileURLToPath, URL } from 'node:url'
 // - publicDir: false —— public/ 下的 Mock 仅供开发服务器使用，不复制进发布产物；
 // - emptyOutDir: true —— 每次构建清空 dist，避免历史 hash 文件堆积后被 sync 进 wheel。
 // - sourcemap: false —— 正式发布产物不包含 source map（开发调试由开发服务器负责）。
+// - define —— vue-i18n 特性开关（仅 Composition API、剥离 devtools 钩子），与 vite.config.ts / vitest.config.ts 保持一致。
 export default defineConfig({
   plugins: [vue()],
   publicDir: false,
+  define: {
+    __VUE_I18N_LEGACY_API__: 'false',
+    __VUE_I18N_FULL_INSTALL__: 'false',
+    __INTLIFY_PROD_DEVTOOLS__: 'false'
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

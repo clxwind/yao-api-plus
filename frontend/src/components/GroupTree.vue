@@ -2,9 +2,11 @@
 import { ref, computed } from 'vue'
 import { ArrowRight, Setting, Document } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
+import { groupDisplayName, useI18n } from '@/i18n'
 import MethodBadge from './MethodBadge.vue'
 
 const store = useDocStore()
+const { t } = useI18n()
 // 「文档管理」默认收起（与接口分组一致）；点击标题 / 箭头切换，状态随组件实例保留（切换标签页不重置）
 const docMgmtOpen = ref(false)
 
@@ -13,6 +15,9 @@ const customDocs = computed(() => store.customDocs)
 
 interface TreeNode {
   key: string
+  /** 稳定的分组名（状态标识：展开态、store 操作均以此为准），不随语言变化 */
+  name: string
+  /** 显示文案：工具生成的分组名按当前语言翻译，业务分组名原样显示 */
   label: string
   isGroup: boolean
   isEndpoint: boolean
@@ -28,12 +33,14 @@ interface TreeNode {
 const treeData = computed<TreeNode[]>(() =>
   store.filteredGroups.map((g) => ({
     key: `g:${g.name}`,
-    label: g.name,
+    name: g.name,
+    label: groupDisplayName(g.name),
     isGroup: true,
     isEndpoint: false,
     count: g.endpoints.length,
     children: g.endpoints.map((ep) => ({
       key: ep.id,
+      name: ep.id,
       label: ep.summary || ep.path,
       isGroup: false,
       isEndpoint: true,
@@ -64,21 +71,21 @@ function onNodeClick(data: any): void {
 }
 function onExpand(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup && !store.isSearching && !store.expandedTags.has(n.label)) {
-    store.toggleGroup(n.label)
+  if (n.isGroup && !store.isSearching && !store.expandedTags.has(n.name)) {
+    store.toggleGroup(n.name)
   }
 }
 function onCollapse(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup && !store.isSearching && store.expandedTags.has(n.label)) {
-    store.toggleGroup(n.label)
+  if (n.isGroup && !store.isSearching && store.expandedTags.has(n.name)) {
+    store.toggleGroup(n.name)
   }
 }
 </script>
 
 <template>
   <div class="group-tree">
-    <div class="tree-title">接口分组</div>
+    <div class="tree-title">{{ t('group.title') }}</div>
 
     <!-- 文档管理：全局参数等集中入口 -->
     <div class="tree-mgmt">
@@ -86,7 +93,7 @@ function onCollapse(data: any): void {
         <el-icon class="caret" :class="{ open: docMgmtOpen }">
           <ArrowRight />
         </el-icon>
-        <span class="group-name">文档管理</span>
+        <span class="group-name">{{ t('group.management') }}</span>
       </div>
       <div v-show="docMgmtOpen" class="group-children">
         <div
@@ -95,7 +102,7 @@ function onCollapse(data: any): void {
           @click="store.openGlobalParams()"
         >
           <el-icon class="mgmt-icon"><Setting /></el-icon>
-          <span class="mgmt-label">全局参数设置</span>
+          <span class="mgmt-label">{{ t('group.globalParams') }}</span>
         </div>
         <div
           v-for="(cd, i) in customDocs"
@@ -144,7 +151,7 @@ function onCollapse(data: any): void {
       </template>
     </el-tree>
 
-    <el-empty v-if="!store.filteredGroups.length" description="无匹配分组" :image-size="60" />
+    <el-empty v-if="!store.filteredGroups.length" :description="t('group.noMatch')" :image-size="60" />
   </div>
 </template>
 
