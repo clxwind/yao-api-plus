@@ -280,7 +280,9 @@ FastAPI 的普通单段动态路由（如 `/docs/{name}`）不会被当作父级
 - 语言选择规则：优先使用手动保存的偏好；否则按浏览器语言列表（`navigator.languages`，回退 `navigator.language`）识别首个支持的语言，中文系列映射为简体中文，英文系列映射为 English，其它语言使用 English。
 - 切换入口位于页面顶部操作区与登录页右上角，选项固定显示「简体中文 / English」；切换即时生效，不刷新页面，不丢失已打开的接口标签、调试输入、主题与登录状态。
 - 手动选择后按文档实例保存到浏览器 `localStorage`（键 `ui-locale`，与主题等界面偏好一样按实例隔离）；自动识别结果不写入存储。
+- 未声明 tags 的接口归入工具自动生成的「(未分组)」分组，只有该自动分组会随界面语言翻译；业务方显式声明的分组名（即使恰好叫「(未分组)」）原样显示，且不会与自动分组合并。group_order 按名称匹配：若同时存在显式声明的同名分组，则条目只对该业务分组生效。
 - 只翻译 YaoDoc 自身生成的界面文案与 Element Plus 内置文案；接口名称、描述、分组名、Schema 与自定义 Markdown 等业务内容保持原样。界面（登录页、布局、首页、接口文档、Schema 字段树、在线调试、Script、全局参数）与离线导出的 Markdown / HTML / Word / PDF 均跟随当前语言；导出以启动导出时的语言生成，切换语言不影响已打开的接口标签、调试输入与响应。
+- 前端国际化的长期约定（稳定业务标识、结构化消息、翻译键一致性、切换语言时的状态保留）见 [docs/i18n-design.md](https://github.com/clxwind/yaodoc/blob/main/docs/i18n-design.md)。
 
 ### 全局参数与调试
 
@@ -581,7 +583,7 @@ yaodoc/
 ├── example/                 # 演示应用：企业管理系统业务分组 + schema_tests/ 特性测试分组
 ├── tests/                   # pytest 单测 / 适配器测试 / 冒烟测试
 ├── scripts/                 # 版本自增 / 前端产物同步 / 本地发布预检
-├── docs/                    # 技术设计与调研（如 schema-feature-matrix.md、mount-path-research.md）
+├── docs/                    # 技术设计与调研（如 schema-feature-matrix.md、mount-path-research.md、i18n-design.md）
 ├── .github/workflows/       # CI（ruff + 前端检查 + 多版本 pytest + 构建）与手动确认的发布流程
 ├── LICENSE / THIRD_PARTY_LICENSES.md  # 项目与第三方许可声明
 └── Dockerfile / docker-compose.yml

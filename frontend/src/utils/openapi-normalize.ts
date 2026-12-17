@@ -23,14 +23,20 @@ const METHOD_ORDER: HttpMethod[] = [
 ]
 
 /**
- * 未标记 tags 的接口所归入的分组名。
- * 作为稳定的内部标识保留（expandedTags、树节点 key、group_order 匹配、导出标题均以其为准），
- * 界面显示时由 i18n 翻译（见 isUngrouped），不要把翻译后的文案写入分组名。
+ * 分组身份（TagGroup.id）与显示名（TagGroup.name）分离：
+ * - 业务分组（接口显式声明的 tags）：id = `tag:{name}`，name 原样保留，永不翻译；
+ * - 工具自动生成的「未分组」（接口未声明 tags）：id 固定为 AUTO_GROUP_ID，name 沿用历史默认值 `(未分组)`。
+ * 两者前缀不同，即使用户显式声明了名为 `(未分组)` 的 tag，也不会合并、碰撞或被误翻译。
+ * 展开态（expandedTags）、树节点 key、表格 row-key 均以 id 为准；只有自动分组在显示 / 导出时翻译。
  */
 export const UNGROUPED = '(未分组)'
 
-export function isUngrouped(name: string | undefined): boolean {
-  return name === UNGROUPED
+/** 自动分组的稳定标识 */
+export const AUTO_GROUP_ID = 'auto:ungrouped'
+
+/** 业务分组的稳定标识 */
+export function tagGroupId(name: string): string {
+  return `tag:${name}`
 }
 
 // 读取接口的扩展排序键：优先 x-yao-api-order（YaoDoc 保留的既有扩展键），兼容标准 x-order。
@@ -52,17 +58,21 @@ export function normalizeSpec(spec: OpenAPISpec, config: DocConfig = {}): TagGro
 
   const groupsMap = new Map<string, TagGroup>()
 
-  const ensureGroup = (name: string): TagGroup => {
-    let group = groupsMap.get(name)
+  const ensureGroup = (name: string, synthetic: boolean): TagGroup => {
+    const id = synthetic ? AUTO_GROUP_ID : tagGroupId(name)
+    let group = groupsMap.get(id)
     if (!group) {
-      const meta = tagMeta.get(name)
+      // 自动分组不继承 spec.tags 中同名 tag 的描述 / 排序（那是业务分组的信息）
+      const meta = synthetic ? undefined : tagMeta.get(name)
       group = {
+        id,
         name,
+        synthetic: synthetic || undefined,
         description: meta?.description,
         order: meta?.order ?? Number.MAX_SAFE_INTEGER,
         endpoints: []
       }
-      groupsMap.set(name, group)
+      groupsMap.set(id, group)
     }
     return group
   }
@@ -73,9 +83,10 @@ export function normalizeSpec(spec: OpenAPISpec, config: DocConfig = {}): TagGro
       const op = item[method] as OperationObject | undefined
       if (!op) continue
 
-      const tags = op.tags && op.tags.length ? op.tags : [UNGROUPED]
+      const declared = op.tags && op.tags.length ? op.tags : null
+      const tags = declared ?? [UNGROUPED]
       for (const tag of tags) {
-        ensureGroup(tag).endpoints.push({
+        ensureGroup(tag, !declared).endpoints.push({
           id: `${method.toUpperCase()} ${path}`,
           method,
           path,
@@ -98,10 +109,15 @@ export function normalizeSpec(spec: OpenAPISpec, config: DocConfig = {}): TagGro
     g.endpoints.sort((a, b) => a.order - b.order || a.path.localeCompare(b.path))
   )
 
-  // 组排序：group_order 配置优先，其次 tag 元信息 order，最后按名称
+  // 组排序：group_order 配置优先，其次 tag 元信息 order，最后按名称。
+  // group_order 兼容规则：条目按名称匹配业务分组；仅当不存在同名业务分组时才作用于自动分组
+  //（同时存在显式声明的 `(未分组)` tag 时，条目只对该业务分组生效，自动分组回落到默认顺序）。
+  const explicitNames = new Set(groups.filter((g) => !g.synthetic).map((g) => g.name))
+  const orderIndexOf = (g: TagGroup): number =>
+    g.synthetic && explicitNames.has(g.name) ? -1 : tagOrder.indexOf(g.name)
   groups.sort((a, b) => {
-    const ia = tagOrder.indexOf(a.name)
-    const ib = tagOrder.indexOf(b.name)
+    const ia = orderIndexOf(a)
+    const ib = orderIndexOf(b)
     if (ia !== -1 || ib !== -1) {
       return (ia === -1 ? Number.MAX_SAFE_INTEGER : ia) - (ib === -1 ? Number.MAX_SAFE_INTEGER : ib)
     }

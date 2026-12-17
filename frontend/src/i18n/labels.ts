@@ -2,12 +2,12 @@
 // 这些函数在模板或 computed 中调用时会随语言切换重新求值；不要在模块加载或解析阶段调用并缓存结果。
 import type { ConstraintItem, ConstraintKind } from '@/utils/schema-parse'
 import type { BaseUrlSource } from '@/utils/baseUrl'
-import { isUngrouped } from '@/utils/openapi-normalize'
+import type { TagGroup } from '@/types/openapi'
 import { translate, type MessageDescriptor, type MessageKey } from './index'
 
-/** 分组显示名：工具生成的「(未分组)」按当前语言显示，业务分组名保持原样 */
-export function groupDisplayName(name: string): string {
-  return isUngrouped(name) ? translate('group.ungrouped') : name
+/** 分组显示名：只翻译工具自动生成的未分组（synthetic），业务分组名（即便恰好叫「(未分组)」）原样显示 */
+export function groupDisplayName(group: Pick<TagGroup, 'name' | 'synthetic'>): string {
+  return group.synthetic ? translate('group.ungrouped') : group.name
 }
 
 /** Base URL 来源名称（手动设置 / 接口级 servers / … ） */

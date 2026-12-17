@@ -65,6 +65,10 @@ uv run python scripts/sync_ui_dist.py
 
 `scripts/sync_ui_dist.py` 会校验 `index.html` 的相对资源引用、资源文件存在性，以及不存在 source map 文件或 `sourceMappingURL` 引用。
 
+## 国际化
+
+界面文案统一写在 `src/i18n/messages/`（`zh-CN.ts` 为键结构来源，`en-US.ts` 必须满足同一结构，缺键在 `npm run typecheck` 阶段报错），组件经 `useI18n()` 渲染；解析层（`utils/schema-parse.ts`、`utils/baseUrl.ts`、`api/request.ts`）只产出稳定业务标识与结构化消息描述符，不依赖界面语言，语言切换不重建组件。新增页面或文案时遵循 [docs/i18n-design.md](../docs/i18n-design.md)。
+
 ## 测试
 
 ```bash

@@ -270,7 +270,12 @@ export interface Endpoint {
 }
 
 export interface TagGroup {
+  /** 稳定内部标识：业务分组 `tag:{name}`，工具自动生成的未分组 `auto:ungrouped`（展开态 / 节点 key 以此为准） */
+  id: string
+  /** 分组名：业务 tag 原样保留、永不翻译；自动分组沿用历史默认值 `(未分组)`，仅在显示 / 导出时翻译 */
   name: string
+  /** 工具自动生成（接口未声明 tags） */
+  synthetic?: boolean
   description?: string
   order: number
   endpoints: Endpoint[]

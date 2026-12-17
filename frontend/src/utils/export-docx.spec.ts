@@ -7,7 +7,7 @@ import JSZip from 'jszip'
 import * as exportMd from './export-md'
 import { buildEndpointDocx, buildFullDocx } from './export-docx'
 import { normalizeSpec } from './openapi-normalize'
-import { translatorFor } from '@/i18n'
+import { setLocale, translatorFor } from '@/i18n'
 import type { OpenAPISpec } from '@/types/openapi'
 import demoJson from './__fixtures__/demo-openapi.json'
 
@@ -68,5 +68,19 @@ describe('export-docx · 导出语言', () => {
     expect(texts.some((t) => t.startsWith('Exported by YaoDoc'))).toBe(true)
     expect(texts).not.toContain('请求参数')
     expect(texts).not.toContain('响应状态')
+  })
+
+  it('异步打包过程中切换界面语言，不影响已锁定的导出语言', async () => {
+    setLocale('zh-CN', { persist: false })
+    // 启动导出（锁定英文），在打包尚未完成时切换界面语言
+    const pending = buildFullDocx(groups, spec, { title: '订单服务 API' }, translatorFor('en-US'))
+    setLocale('zh-CN', { persist: false })
+    setLocale('en-US', { persist: false })
+    await pending
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+    const texts = Array.from((await zip.file('word/document.xml')!.async('string')).matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)).map((m) => m[1])
+    expect(texts).toContain('Request Parameters')
+    expect(texts).not.toContain('请求参数')
+    setLocale('zh-CN', { persist: false })
   })
 })

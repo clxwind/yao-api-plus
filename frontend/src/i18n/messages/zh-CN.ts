@@ -75,7 +75,6 @@ const zhCN = {
     terms: 'API 服务条款'
   },
   login: {
-    brand: 'API 文档',
     subtitle: '请输入用户名和密码以访问接口文档',
     username: '用户名',
     password: '密码',
@@ -88,7 +87,6 @@ const zhCN = {
     // 非 axios / 非预期错误：原样透出错误消息（通常为英文技术信息）
     unexpected: '{message}',
     loadFailed: '文档加载失败',
-    loginFailed: '登录失败：{message}',
     rateLimited: '登录尝试过于频繁，请稍后再试',
     invalidCredentials: '用户名或密码错误，请重试'
   },
@@ -122,7 +120,7 @@ const zhCN = {
   schema: {
     required: '必填',
     optional: '可选',
-    model: '模型',
+    model: '模型：',
     type: '类型',
     file: '文件 · {type}',
     fileBinary: '文件 · binary',
@@ -204,6 +202,7 @@ const zhCN = {
     },
     requestBody: '请求体',
     bodyRefUnresolvable: '请求体引用无法解析：{name}',
+    refReasonWrap: '（{reason}）',
     refReason: {
       external: '外部引用，暂不自动加载',
       wrongKind: '引用目标不是 RequestBody 对象',
@@ -227,11 +226,10 @@ const zhCN = {
     noContent: '该响应未声明内容（{reason}）',
     noContent204: '204 No Content',
     noContentOther: '无响应体',
-    responseStructure: '响应结构',
+    responseStructure: '响应结构：',
     seeResponseParams: '· 字段详情见「响应参数」',
     noResponseSchema: '该响应未声明 Schema，不推测数据结构',
     responseExample: '响应示例 · {status} · {type}',
-    responseParams: '响应参数',
     responseBodyNone: '该响应无响应体',
     noDeclaration: '该接口未声明参数、请求体与响应',
     contentType: 'Content-Type：',
@@ -245,7 +243,7 @@ const zhCN = {
   // ---- 在线调试 ----
   try: {
     title: '调试',
-    subtitle: 'Try It Out',
+    subtitle: '在线调试',
     send: '发送',
     mock: '模拟',
     real: '真实',
@@ -272,7 +270,6 @@ const zhCN = {
     inheritGlobal: '继承全局：{value}，输入可覆盖',
     inheritGlobalSensitive: '继承全局，输入可覆盖',
     inheritSensitive: '继承全局（已设置），输入可覆盖',
-    overriddenHint: '已覆盖全局，输入可覆盖',
     globalHeaderNote: '全局 Header（接口未声明，随请求发送）',
     globalQueryNote: '全局 Query（接口未声明，随请求发送）',
     cookieNote:
@@ -284,6 +281,8 @@ const zhCN = {
     chooseFile: '选择文件',
     chooseFileOptional: '选择文件（可不选）',
     addRow: '+ 添加一行',
+    formKey: '键',
+    formValue: '值',
     response: '响应',
     mockTag: '模拟',
     responseHeaders: '响应头',

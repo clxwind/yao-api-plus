@@ -10,7 +10,6 @@ import type {
   OperationObject
 } from '@/types/openapi'
 import type { LocaleCode, Translate } from '@/i18n'
-import { isUngrouped } from './openapi-normalize'
 import { isRef, schemaTypeName, generateExample, resolveRef } from './schema'
 
 // 离线导出：由已加载的 spec 在前端生成 Markdown / HTML，零后端依赖。
@@ -59,9 +58,9 @@ function resolveParams(op: OperationObject, spec: OpenAPISpec | null): Parameter
   return out
 }
 
-/** 分组标题：工具生成的「(未分组)」按导出语言显示，业务分组名原样 */
-function groupTitle(name: string, t: Translate): string {
-  return isUngrouped(name) ? t('group.ungrouped') : name
+/** 分组标题：仅工具自动生成的未分组按导出语言显示，业务分组名原样 */
+function groupTitle(group: TagGroup, t: Translate): string {
+  return group.synthetic ? t('group.ungrouped') : group.name
 }
 
 function paramsTable(params: ParameterObject[], t: Translate): string {
@@ -189,7 +188,7 @@ export function buildFullMarkdown(
   out.push('')
 
   for (const g of groups) {
-    out.push(`## ${groupTitle(g.name, t)}`)
+    out.push(`## ${groupTitle(g, t)}`)
     if (g.description) {
       out.push('')
       out.push(g.description)

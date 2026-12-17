@@ -14,6 +14,7 @@ import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import type { Endpoint, OpenAPISpec } from '@/types/openapi'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
+import featuresJson from '@/utils/__fixtures__/schema-features.openapi.json'
 import { useLocale } from '@/test/helpers'
 import { setLocale } from '@/i18n'
 
@@ -163,7 +164,7 @@ describe('EndpointDetail · 界面语言', () => {
     const descBefore = wrapper.find('.stable-row .sdesc').text()
     setLocale('en-US')
     await wrapper.vm.$nextTick()
-    expect(innerTabs()).toEqual(['Request', 'Responses', 'Response Schema'])
+    expect(innerTabs()).toEqual(['Request Params', 'Responses', 'Response Schema'])
     expect(wrapper.find('.stable-head').text()).toContain('Status')
     expect(wrapper.find('.stable-head').text()).toContain('Headers')
     // 业务描述不翻译
@@ -198,5 +199,60 @@ describe('EndpointDetail · 界面语言', () => {
     expect(wrapper.findAll('.sft-toggle.open').length).toBe(openBefore)
     expect(wrapper.find('.sft-head').text()).toContain('必填')
     wrapper.unmount()
+  })
+})
+
+describe('EndpointDetail · 工具语句的标点按语言渲染', () => {
+  const features = featuresJson as unknown as OpenAPISpec
+
+  async function mountWith(spec: OpenAPISpec, path: string, method: 'get' | 'post' | 'put' = 'post') {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const doc = useDocStore()
+    doc.spec = spec
+    const op = (spec.paths[path] as Record<string, never>)[method] as Endpoint['operation']
+    const wrapper = mount(EndpointDetail, {
+      props: { endpoint: { id: `${method.toUpperCase()} ${path}`, method, path, summary: path, operation: op, tag: 't', order: 1 } },
+      global: { plugins: [ElementPlus, pinia] }
+    })
+    await wrapper.vm.$nextTick()
+    return wrapper
+  }
+
+  it('英文：模型 / 响应结构 / 引用失败原因使用英文冒号与括号；中文：全角标点；业务描述原样', async () => {
+    const w = await mountWith(demo, '/schema-tests/nesting/employee')
+    const modelText = () => w.find('.rb-model').text()
+    const hint = () => w.find('.resp-structure-hint').text()
+    const desc = () => w.find('.endpoint-detail').text()
+    // 中文
+    expect(modelText()).toBe('模型：Employee')
+    expect(hint()).toContain('响应结构：')
+    expect(hint()).toContain('「响应参数」')
+    expect(desc()).toContain('Employee → Contact（第二层）→ Address（第三层）；含第三层对象数组') // 业务描述原样
+
+    setLocale('en-US')
+    await w.vm.$nextTick()
+    expect(modelText()).toBe('Model: Employee')
+    expect(modelText()).not.toContain('：')
+    expect(hint()).toContain('Response structure: ')
+    expect(hint()).not.toContain('：')
+    expect(hint()).toContain('see "Response Schema"')
+    // 业务描述中的全角标点不受影响
+    expect(desc()).toContain('Employee → Contact（第二层）→ Address（第三层）；含第三层对象数组')
+    useLocale('zh-CN')
+    w.unmount()
+  })
+
+  it('引用失败原因：中文用全角括号，英文用半角括号', async () => {
+    const w = await mountWith(features, '/broken-ref')
+    const reason = () => w.find('.notice.warn .notice-sub').text()
+    expect(reason()).toBe('（文档中不存在）')
+    setLocale('en-US')
+    await w.vm.$nextTick()
+    expect(reason()).toMatch(/^\(.+\)$/)
+    expect(reason()).toContain('not found in this document')
+    expect(reason()).not.toMatch(/[（）]/)
+    useLocale('zh-CN')
+    w.unmount()
   })
 })

@@ -124,7 +124,7 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
     await wrapper.vm.$nextTick()
     const group = doc.groups.find((g) => g.endpoints.some((e) => e.id === ID_A))
     expect(group, 'ID_A 所属分组').toBeTruthy()
-    expect(doc.expandedTags.has(group!.name)).toBe(true)
+    expect(doc.expandedTags.has(group!.id)).toBe(true)
     expect(doc.expandedTags.size).toBe(1)
     // 文档管理不受接口分组展开影响，仍保持收起
     expect((wrapper.find('.group-children').element as HTMLElement).style.display).toBe('none')
@@ -141,6 +141,9 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
     // 在 A 上填入调试状态：Base URL、请求路径、模拟开关
     const tryA = wrapper.findAllComponents(TryItOut).find((w) => w.props('endpoint').id === ID_A)
     if (!tryA) throw new Error('TryItOut not mounted')
+    const detailA = wrapper.findAllComponents(EndpointDetail).find((w) => w.props('endpoint').id === ID_A)!
+    const tryUidBefore = tryA.vm.$.uid
+    const detailUidBefore = detailA.vm.$.uid
     await tryA.find('.try-base input').setValue('https://only-a.example.com')
     await tryA.find('.try-path input').setValue('/only-a-path')
     mockSwitch(wrapper, ID_A).vm.$emit('update:modelValue', true)
@@ -165,6 +168,8 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
     // 组件实例未被重建：调试状态完整保留
     expect(wrapper.findAllComponents(TryItOut).map((w) => w.props('endpoint').id)).toEqual([ID_A, ID_B])
     const tryAgain = wrapper.findAllComponents(TryItOut).find((w) => w.props('endpoint').id === ID_A)!
+    expect(tryAgain.vm.$.uid).toBe(tryUidBefore) // 同一组件实例（未重新挂载）
+    expect(wrapper.findAllComponents(EndpointDetail).find((w) => w.props('endpoint').id === ID_A)!.vm.$.uid).toBe(detailUidBefore)
     expect((tryAgain.find('.try-base input').element as HTMLInputElement).value).toBe('https://only-a.example.com')
     expect((tryAgain.find('.try-path input').element as HTMLInputElement).value).toBe('/only-a-path')
     expect(mockSwitch(wrapper, ID_A).props('modelValue')).toBe(true)

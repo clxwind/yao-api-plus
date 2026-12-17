@@ -25,7 +25,6 @@ import type {
 import { isRef, schemaTypeName, generateExample, resolveRef } from './schema'
 import { safeFileName, downloadBlob, resolveDocTitle } from './export-md'
 import type { Translate } from '@/i18n'
-import { isUngrouped } from './openapi-normalize'
 
 // 离线导出 Word：由已加载的 spec 在前端生成真实 .docx，零后端依赖。
 // 与 Markdown/HTML 导出同源；工具生成的表头 / 章节标题 / 提示按传入的翻译函数
@@ -223,7 +222,7 @@ function buildDocument(
     children.push(...endpointBlocks(single, spec, t))
   } else {
     for (const g of groups) {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: isUngrouped(g.name) ? t('group.ungrouped') : g.name })] }))
+      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: g.synthetic ? t('group.ungrouped') : g.name })] }))
       if (g.description) children.push(new Paragraph({ text: g.description }))
       for (const ep of g.endpoints) children.push(...endpointBlocks(ep, spec, t))
     }

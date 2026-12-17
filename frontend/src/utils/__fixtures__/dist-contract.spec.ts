@@ -79,6 +79,19 @@ describe('路径契约（统一挂载路径 /yaodoc）', () => {
     }
   })
 
+  it('语言资源随主包打包（中英文离线可用）：index.html 不引用外部资源，主包含两套消息且无运行时语言文件请求', () => {
+    const index = read('src/yaodoc/ui/dist/index.html')
+    expect([...index.matchAll(/(?:src|href)="((?:https?:)?\/\/[^"]+)"/g)]).toHaveLength(0)
+    const assetDir = resolve(repoRoot, 'src/yaodoc/ui/dist/assets')
+    const js = readdirSync(assetDir)
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(resolve(assetDir, f), 'utf-8'))
+      .join('\n')
+    expect(js).toContain('接口分组') // zh-CN 消息
+    expect(js).toContain('Endpoint Groups') // en-US 消息
+    expect(js).not.toMatch(/["'`][^"'`]*\/locales?\/[^"'`]*["'`]/) // 不按需加载语言文件
+  })
+
   it('后端三端适配器与 CLI 的默认挂载路径为 /yaodoc，不再注册 /yao-api/* 路由', () => {
     for (const f of [
       'src/yaodoc/core.py',

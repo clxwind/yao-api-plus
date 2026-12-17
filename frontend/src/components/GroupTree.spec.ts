@@ -9,9 +9,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GroupTree from './GroupTree.vue'
 import { useDocStore } from '@/store/doc'
-import { normalizeSpec, UNGROUPED } from '@/utils/openapi-normalize'
-import { appPlugins, useLocale } from '@/test/helpers'
+import { AUTO_GROUP_ID, UNGROUPED, normalizeSpec, tagGroupId } from '@/utils/openapi-normalize'
 import { setLocale } from '@/i18n'
+import { appPlugins, useLocale } from '@/test/helpers'
 import type { OpenAPISpec } from '@/types/openapi'
 
 const spec = {
@@ -61,7 +61,7 @@ describe('GroupTree · 默认折叠', () => {
 
   it('store 展开某分组后仅该分组在树中展开；收起由用户点击箭头触发并同步回 store', async () => {
     const { wrapper, doc } = mountTree()
-    doc.toggleGroup('G1')
+    doc.toggleGroup(tagGroupId('G1'))
     // el-tree 节点在 watcher 内再 nextTick 同步 expanded，需等待微任务全部刷完
     await flushPromises()
     const expanded = wrapper.findAll('.ep-tree .el-tree-node.is-expanded')
@@ -72,14 +72,14 @@ describe('GroupTree · 默认折叠', () => {
     const g1Node = wrapper.findAll('.ep-tree > .el-tree-node')[0]
     await g1Node.find('.el-tree-node__expand-icon').trigger('click')
     await flushPromises()
-    expect(doc.expandedTags.has('G1')).toBe(false)
+    expect(doc.expandedTags.has(tagGroupId('G1'))).toBe(false)
     expect(wrapper.findAll('.ep-tree .el-tree-node.is-expanded')).toHaveLength(0)
     wrapper.unmount()
   })
 
   it('点击接口节点打开对应标签页', async () => {
     const { wrapper, doc } = mountTree()
-    doc.toggleGroup('G2')
+    doc.toggleGroup(tagGroupId('G2'))
     await flushPromises()
     const node = wrapper.findAll('.tree-node.is-endpoint').find((n) => n.text().includes('B'))
     expect(node, '接口节点').toBeTruthy()
@@ -91,35 +91,74 @@ describe('GroupTree · 默认折叠', () => {
     wrapper.unmount()
   })
 
-  it('「(未分组)」显示名随语言翻译，但分组名（状态标识）不变；切换语言后展开态保持', async () => {
+  it('自动生成的未分组：显示名随语言翻译，分组标识不变；切换语言后展开态保持', async () => {
     const ungroupedSpec = {
       openapi: '3.1.0',
       info: { title: 'T' },
-      paths: { '/c': { get: { summary: 'C' } } } // 未声明 tags → 归入 (未分组)
+      paths: { '/c': { get: { summary: 'C' } } } // 未声明 tags → 自动分组
     } as unknown as OpenAPISpec
     const { wrapper, doc } = mountTree(ungroupedSpec)
-    expect(doc.groups.map((g) => g.name)).toEqual([UNGROUPED])
+    expect(doc.groups.map((g) => [g.id, g.name])).toEqual([[AUTO_GROUP_ID, UNGROUPED]])
     expect(wrapper.find('.group-label').text()).toBe('(未分组)')
     expect(wrapper.find('.tree-title').text()).toBe('接口分组')
 
-    doc.toggleGroup(UNGROUPED)
+    doc.toggleGroup(AUTO_GROUP_ID)
     await flushPromises()
     expect(wrapper.findAll('.ep-tree .el-tree-node.is-expanded')).toHaveLength(1)
 
     setLocale('en-US')
     await flushPromises()
-    // 显示文案切换为英文；分组名与展开态保持
+    // 显示文案切换为英文；分组标识与展开态保持
     expect(wrapper.find('.group-label').text()).toBe('(Ungrouped)')
     expect(wrapper.find('.tree-title').text()).toBe('Endpoint Groups')
-    expect(wrapper.find('.group-name').text()).toBe('Documentation')
+    expect(wrapper.find('.group-name').text()).toBe('Doc Management')
     expect(wrapper.find('.mgmt-label').text()).toBe('Global Parameters')
-    expect(doc.expandedTags.has(UNGROUPED)).toBe(true)
+    expect(doc.expandedTags.has(AUTO_GROUP_ID)).toBe(true)
     expect(wrapper.findAll('.ep-tree .el-tree-node.is-expanded')).toHaveLength(1)
 
-    // 英文界面下点击箭头收起：仍按稳定分组名同步回 store
+    // 英文界面下点击箭头收起：仍按稳定分组标识同步回 store
     await wrapper.find('.el-tree-node__expand-icon').trigger('click')
     await flushPromises()
-    expect(doc.expandedTags.has(UNGROUPED)).toBe(false)
+    expect(doc.expandedTags.has(AUTO_GROUP_ID)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('显式声明的同名业务分组 (未分组) 不被翻译、不与自动分组合并；两者展开态独立且切换语言后保持', async () => {
+    const spec = {
+      openapi: '3.1.0',
+      info: { title: 'T' },
+      tags: [{ name: UNGROUPED, description: '业务方声明' }],
+      paths: {
+        '/explicit': { get: { tags: [UNGROUPED], summary: '显式' } },
+        '/auto': { get: { summary: '自动' } }
+      }
+    } as unknown as OpenAPISpec
+    const { wrapper, doc } = mountTree(spec)
+    expect(doc.groups.map((g) => g.id)).toEqual([tagGroupId(UNGROUPED), AUTO_GROUP_ID])
+    const labels = () => wrapper.findAll('.group-label').map((l) => l.text())
+    const nodeKeys = () => wrapper.findAll('.ep-tree .el-tree-node').map((n) => n.attributes('data-key'))
+    expect(labels()).toEqual(['(未分组)', '(未分组)'])
+    expect(new Set(nodeKeys()).size).toBe(nodeKeys().length) // 节点 key 互不碰撞
+    // 两个分组各自独立展开
+    doc.toggleGroup(tagGroupId(UNGROUPED))
+    doc.toggleGroup(AUTO_GROUP_ID)
+    await flushPromises()
+    expect(wrapper.findAll('.ep-tree .el-tree-node.is-expanded')).toHaveLength(2)
+
+    setLocale('en-US')
+    await flushPromises()
+    // 仅自动分组翻译；业务分组名原样
+    expect(labels()).toEqual(['(未分组)', '(Ungrouped)'])
+    expect(doc.expandedTags.has(tagGroupId(UNGROUPED))).toBe(true)
+    expect(doc.expandedTags.has(AUTO_GROUP_ID)).toBe(true)
+    expect(wrapper.findAll('.ep-tree .el-tree-node.is-expanded')).toHaveLength(2)
+    // 点击自动分组的箭头收起：只影响自动分组
+    const autoNode = wrapper.findAll('.ep-tree .el-tree-node').find((n) => n.attributes('data-key') === AUTO_GROUP_ID)!
+    await autoNode.find('.el-tree-node__expand-icon').trigger('click')
+    await flushPromises()
+    expect(doc.expandedTags.has(AUTO_GROUP_ID)).toBe(false)
+    expect(doc.expandedTags.has(tagGroupId(UNGROUPED))).toBe(true)
+    useLocale('zh-CN')
     wrapper.unmount()
   })
 })

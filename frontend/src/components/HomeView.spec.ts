@@ -156,7 +156,7 @@ describe('HomeView 界面语言', () => {
     const note = w.find('.server-note')
     expect(note.text()).toContain('resolved from the OpenAPI root servers and the deployment prefix')
     expect(note.findAll('code').map((c) => c.text())).toEqual(['servers', 'Operation / Path Item servers', 'Base URL'])
-    expect(w.find('.stat-total-label').text()).toBe('Endpoints')
+    expect(w.find('.stat-total-label').text()).toBe('Total endpoints')
     w.unmount()
   })
 

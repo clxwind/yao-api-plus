@@ -54,4 +54,5 @@
 - **发行包**：wheel 只包含 `yaodoc` 运行时代码、内置前端与发行元数据；sdist 额外包含可独立运行的 Python 测试、示例与夹具。生产前端不生成 source map；`MANIFEST.in` 负责 sdist 的额外文件清单。本地预检固定写入 `dist-preflight/`，不提供自定义输出目录；只清理已知发行文件并拒绝符号链接或目录重定向。`License-Expression` 与 `THIRD_PARTY_LICENSES.md` 需区分实际打包代码和保守收录的依赖许可。
 - **验证命令**：Python 侧 `uv run ruff check .`、`uv run pytest`、`uv run python tests/smoke.py`；前端 `cd frontend && npm run typecheck && npm test`。按改动范围选择必要项，避免无谓的完整矩阵。
 - **依赖与范围**：不引入无关依赖，不改变既有默认行为，不夹带与本次任务无关的功能。
+- **国际化**：界面文案只写在 `frontend/src/i18n/messages/`（zh-CN 为键结构来源，en-US 必须满足同一结构，缺键在 typecheck 阶段报错），组件经 `useI18n()`、非组件模块经 `translate` / `formatMessage` 按当前语言渲染；不要在源码中硬编码界面文案，也不要翻译用户的 OpenAPI 内容（接口名、描述、分组名、字段、Schema、自定义 Markdown）。解析层（`schema-parse` / `baseUrl` / `request`）与 store 只产出稳定业务标识和结构化消息描述符（`MessageDescriptor`：键 + 参数），不得依赖当前语言、不得用翻译后的文本做状态或 key；语言切换必须保留已打开标签、调试输入、文件、响应与展开状态。导出用 `translatorFor(locale)` 锁定启动时的语言。长期约定见 `docs/i18n-design.md`。
 - **文档更新**：新增/变更配置写 README；新增调研或设计写 `docs/`；只有在使用者可感知时才写 CHANGELOG。

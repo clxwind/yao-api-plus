@@ -395,11 +395,11 @@ function refReasonText(reason: 'external' | 'wrong-kind' | string | undefined): 
                   <el-option v-for="m in requestBody.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
                 </el-select>
                 <span v-else-if="reqContentType" class="rb-ct-text">{{ reqContentType }}</span>
-                <span v-if="reqField?.modelName" class="rb-model">{{ t('schema.model') }}：<code>{{ reqField.modelName }}</code></span>
+                <span v-if="reqField?.modelName" class="rb-model">{{ t('schema.model') }}<code>{{ reqField.modelName }}</code></span>
               </div>
               <div v-if="requestBody.unresolvable" class="notice warn">
                 {{ t('endpoint.bodyRefUnresolvable', { name: shortRefName(requestBody.ref) }) }}
-                <span class="notice-sub">（{{ refReasonText(requestBody.resolution.reason) }}）</span>
+                <span class="notice-sub">{{ t('endpoint.refReasonWrap', { reason: refReasonText(requestBody.resolution.reason) }) }}</span>
               </div>
               <template v-else-if="reqMedia">
                 <div v-if="requestBody.description" class="rb-desc">{{ requestBody.description }}</div>
@@ -479,7 +479,7 @@ function refReasonText(reason: 'external' | 'wrong-kind' | string | undefined): 
                   <el-option v-for="m in respSelected.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
                 </el-select>
                 <span v-else-if="respContentType" class="rb-ct-text">{{ respContentType }}</span>
-                <span v-if="respMedia?.info.refName" class="rb-model">{{ t('schema.model') }}：<code>{{ respMedia.info.refName }}</code></span>
+                <span v-if="respMedia?.info.refName" class="rb-model">{{ t('schema.model') }}<code>{{ respMedia.info.refName }}</code></span>
               </div>
               <div v-if="respSelected.description" class="rb-desc">{{ respSelected.description }}</div>
 
@@ -498,7 +498,7 @@ function refReasonText(reason: 'external' | 'wrong-kind' | string | undefined): 
               <template v-else-if="respMedia">
                 <!-- 字段结构在「响应参数」子标签展示，此处只给引导，避免重复 -->
                 <div v-if="respMedia.field && !respIsUnstructured" class="notice muted resp-structure-hint">
-                  {{ t('endpoint.responseStructure') }}：<code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
+                  {{ t('endpoint.responseStructure') }}<code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
                   <span class="notice-sub">{{ t('endpoint.seeResponseParams') }}</span>
                 </div>
                 <div v-else-if="respMedia.field" class="unstructured">

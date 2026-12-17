@@ -47,7 +47,8 @@ export const useDocStore = defineStore('doc', () => {
   const authError = ref<MessageDescriptor | null>(null) // 登录失败提示（延迟翻译）
   const authBusy = ref(false) // 登录请求进行中
 
-  // 展开态：记录哪些分组当前处于展开（接口可见）。默认加载后全部折叠，
+  // 展开态：记录哪些分组当前处于展开（接口可见），以分组的稳定标识 TagGroup.id 记录
+  //（业务分组 	ag:{name}、自动分组 uto:ungrouped），与显示文案无关。默认加载后全部折叠，
   // 由用户按需展开；搜索时强制全展开（见 isExpanded / GroupTree）。
   const expandedTags = ref<Set<string>>(new Set())
   const search = ref('')
@@ -223,16 +224,17 @@ export const useDocStore = defineStore('doc', () => {
       .filter((g) => g.endpoints.length > 0)
   })
 
-  function toggleGroup(name: string): void {
+  /** 按分组稳定标识（TagGroup.id）切换展开态 */
+  function toggleGroup(id: string): void {
     const next = new Set(expandedTags.value)
-    if (next.has(name)) next.delete(name)
-    else next.add(name)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
     expandedTags.value = next
   }
 
-  // 分组是否展开：搜索时一律展开，便于浏览命中结果
-  function isExpanded(name: string): boolean {
-    return isSearching.value || expandedTags.value.has(name)
+  // 分组是否展开（按 TagGroup.id）：搜索时一律展开，便于浏览命中结果
+  function isExpanded(id: string): boolean {
+    return isSearching.value || expandedTags.value.has(id)
   }
 
   // 打开接口标签：已打开则切到该标签，未打开则追加；同时确保所属分组展开
@@ -250,7 +252,7 @@ export const useDocStore = defineStore('doc', () => {
     const group = groups.value.find((g) => g.endpoints.some((e) => e.id === id))
     if (group) {
       const next = new Set(expandedTags.value)
-      next.add(group.name)
+      next.add(group.id)
       expandedTags.value = next
     }
   }

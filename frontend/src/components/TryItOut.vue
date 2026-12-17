@@ -824,12 +824,12 @@ watch([bodyMode, rawType], () => {
         <template v-if="bodyMode === 'form-data' || bodyMode === 'x-www-form-urlencoded'">
           <div class="try-form-table">
             <div class="try-form-head">
-              <span>Key</span>
-              <span>Value</span>
+              <span>{{ t('try.formKey') }}</span>
+              <span>{{ t('try.formValue') }}</span>
               <span />
             </div>
             <div v-for="(item, idx) in formItems" :key="idx" class="try-form-row">
-              <el-input v-model="item.key" size="small" placeholder="Key" />
+              <el-input v-model="item.key" size="small" :placeholder="t('try.formKey')" />
               <template v-if="item.isFile">
                 <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => (item.file = f.raw ?? null)">
                   <el-button size="small" text bg>{{ item.file ? item.file.name : t('try.chooseFileOptional') }}</el-button>

@@ -4,6 +4,7 @@ import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { nextTick } from 'vue'
 import { useDocStore, HOME_TAB_ID } from './doc'
 import { fetchOpenApi, fetchConfig } from '@/api/openapi'
+import { tagGroupId } from '@/utils/openapi-normalize'
 import { useLocale } from '@/test/helpers'
 import { formatMessage, setLocale } from '@/i18n'
 import type { OpenAPISpec } from '@/types/openapi'
@@ -53,26 +54,26 @@ describe('doc store · 左侧分组默认折叠', () => {
     await doc.load()
     expect(doc.groups.map((g) => g.name)).toEqual(['G1', 'G2'])
     expect(doc.expandedTags.size).toBe(0)
-    expect(doc.isExpanded('G1')).toBe(false)
-    doc.toggleGroup('G1')
-    expect(doc.isExpanded('G1')).toBe(true)
-    expect(doc.isExpanded('G2')).toBe(false)
-    doc.toggleGroup('G1')
+    expect(doc.isExpanded(tagGroupId('G1'))).toBe(false)
+    doc.toggleGroup(tagGroupId('G1'))
+    expect(doc.isExpanded(tagGroupId('G1'))).toBe(true)
+    expect(doc.isExpanded(tagGroupId('G2'))).toBe(false)
+    doc.toggleGroup(tagGroupId('G1'))
     expect(doc.expandedTags.size).toBe(0)
   })
 
   it('搜索时强制展开全部匹配分组；清空搜索后恢复为用户手动展开的分组', async () => {
     const doc = useDocStore()
     await doc.load()
-    doc.toggleGroup('G2')
+    doc.toggleGroup(tagGroupId('G2'))
     doc.setSearch('a')
     expect(doc.isSearching).toBe(true)
     expect(doc.filteredGroups.map((g) => g.name)).toEqual(['G1'])
-    expect(doc.isExpanded('G1')).toBe(true) // 搜索命中 → 强制展开
+    expect(doc.isExpanded(tagGroupId('G1'))).toBe(true) // 搜索命中 → 强制展开
     doc.setSearch('')
     expect(doc.isSearching).toBe(false)
-    expect(doc.isExpanded('G1')).toBe(false) // 未手动展开 → 恢复收起
-    expect(doc.isExpanded('G2')).toBe(true) // 手动展开的保留
+    expect(doc.isExpanded(tagGroupId('G1'))).toBe(false) // 未手动展开 → 恢复收起
+    expect(doc.isExpanded(tagGroupId('G2'))).toBe(true) // 手动展开的保留
   })
 
   it('打开接口时自动展开所属分组（定位）；切换标签页不改变展开态与工作区', async () => {
@@ -80,20 +81,20 @@ describe('doc store · 左侧分组默认折叠', () => {
     await doc.load()
     doc.openEndpoint('POST /b')
     expect(doc.activeEndpoint?.id).toBe('POST /b')
-    expect(doc.expandedTags.has('G2')).toBe(true)
-    expect(doc.expandedTags.has('G1')).toBe(false)
+    expect(doc.expandedTags.has(tagGroupId('G2'))).toBe(true)
+    expect(doc.expandedTags.has(tagGroupId('G1'))).toBe(false)
     doc.openEndpoint('GET /a')
     doc.activateTab('POST /b')
     doc.activateTab(HOME_TAB_ID)
     expect(doc.openTabs.map((t) => t.id)).toEqual(['POST /b', 'GET /a'])
-    expect(doc.expandedTags.has('G1')).toBe(true)
-    expect(doc.expandedTags.has('G2')).toBe(true)
+    expect(doc.expandedTags.has(tagGroupId('G1'))).toBe(true)
+    expect(doc.expandedTags.has(tagGroupId('G2'))).toBe(true)
   })
 
   it('文档重载后恢复默认折叠并清空工作区', async () => {
     const doc = useDocStore()
     await doc.load()
-    doc.toggleGroup('G1')
+    doc.toggleGroup(tagGroupId('G1'))
     doc.openEndpoint('GET /a')
     await doc.load()
     expect(doc.expandedTags.size).toBe(0)

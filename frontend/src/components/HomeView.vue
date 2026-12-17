@@ -77,10 +77,12 @@ const methodStats = computed(() => {
 
 const totalEndpoints = computed(() => doc.allEndpoints.length)
 const groupRows = computed(() =>
-  doc.groups.map((g) => {
-    const name = groupDisplayName(g.name)
-    return { key: g.name, name, count: g.endpoints.length }
-  })
+  doc.groups.map((g) => ({
+    // row-key 使用分组稳定标识：业务分组与自动分组即便同名也不会冲突
+    key: g.id,
+    name: groupDisplayName(g),
+    count: g.endpoints.length
+  }))
 )
 
 /** 元数据片段：text 以插值渲染；link 仅允许 http(s) / mailto，防止 javascript: 等协议注入 */

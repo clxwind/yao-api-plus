@@ -14,10 +14,10 @@ const docMgmtOpen = ref(false)
 const customDocs = computed(() => store.customDocs)
 
 interface TreeNode {
-  key: string
-  /** 稳定的分组名（状态标识：展开态、store 操作均以此为准），不随语言变化 */
+  /** 稳定的分组标识（TagGroup.id）：展开态与 store 操作以此为准，不随语言变化 */
+  id: string
   name: string
-  /** 显示文案：工具生成的分组名按当前语言翻译，业务分组名原样显示 */
+  /** 显示文案：仅工具自动生成的未分组按当前语言翻译，业务分组名原样显示 */
   label: string
   isGroup: boolean
   isEndpoint: boolean
@@ -29,17 +29,19 @@ interface TreeNode {
   children?: TreeNode[]
 }
 
-// 把分组 → 接口 的扁平结构转成 el-tree 的层级数据
+// 把分组 → 接口 的扁平结构转成 el-tree 的层级数据（节点 key 即分组稳定标识）
 const treeData = computed<TreeNode[]>(() =>
   store.filteredGroups.map((g) => ({
-    key: `g:${g.name}`,
+    key: g.id,
+    id: g.id,
     name: g.name,
-    label: groupDisplayName(g.name),
+    label: groupDisplayName(g),
     isGroup: true,
     isEndpoint: false,
     count: g.endpoints.length,
     children: g.endpoints.map((ep) => ({
       key: ep.id,
+      id: ep.id,
       name: ep.id,
       label: ep.summary || ep.path,
       isGroup: false,
@@ -52,15 +54,13 @@ const treeData = computed<TreeNode[]>(() =>
   }))
 )
 
-// 展开态以 store.expandedTags 为准；搜索时强制全展开。
+// 展开态以 store.expandedTags（分组稳定标识）为准；搜索时强制全展开。
 // el-tree 的 default-expanded-keys 只会「展开」不会「收起」，离开搜索时若不重建，
 // 因搜索而展开的分组会残留；因此按搜索态切换 key 让树在进出搜索时重新挂载一次，
 // 回到「仅用户手动展开的分组展开」的状态（当前接口高亮由 current-node-key 自动恢复）。
 const treeKey = computed(() => (store.isSearching ? 'search' : 'browse'))
 const expandedKeys = computed<string[]>(() =>
-  store.isSearching
-    ? store.filteredGroups.map((g) => `g:${g.name}`)
-    : Array.from(store.expandedTags).map((n) => `g:${n}`)
+  store.isSearching ? store.filteredGroups.map((g) => g.id) : Array.from(store.expandedTags)
 )
 
 function onNodeClick(data: any): void {
@@ -71,14 +71,14 @@ function onNodeClick(data: any): void {
 }
 function onExpand(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup && !store.isSearching && !store.expandedTags.has(n.name)) {
-    store.toggleGroup(n.name)
+  if (n.isGroup && !store.isSearching && !store.expandedTags.has(n.id)) {
+    store.toggleGroup(n.id)
   }
 }
 function onCollapse(data: any): void {
   const n = data as TreeNode
-  if (n.isGroup && !store.isSearching && store.expandedTags.has(n.name)) {
-    store.toggleGroup(n.name)
+  if (n.isGroup && !store.isSearching && store.expandedTags.has(n.id)) {
+    store.toggleGroup(n.id)
   }
 }
 </script>

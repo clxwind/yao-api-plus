@@ -107,7 +107,8 @@ function onExport(cmd: string): void {
   <LoginView v-if="doc.docLocked" />
 
   <el-container v-else class="doc-root">
-    <el-header class="doc-header" height="56px">
+    <!-- 页头：min-height 56px；空间不足时操作区整体换行、页头自动增高，不产生页面级横向滚动 -->
+    <el-header class="doc-header" height="auto">
       <div class="doc-brand">
         <el-button
           class="collapse-btn"
@@ -117,7 +118,7 @@ function onExport(cmd: string): void {
           @click="ui.toggleSidebar"
         />
         <span class="doc-logo">YaoDoc</span>
-        <span class="doc-title">{{ doc.title }}</span>
+        <span class="doc-title" :title="doc.title">{{ doc.title }}</span>
       </div>
 
       <div class="doc-actions">
@@ -230,20 +231,30 @@ function onExport(cmd: string): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* 空间不足时操作区整体换到下一行；单行高度由 min-height 保持 56px */
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 56px;
+  box-sizing: border-box;
   background: var(--yaodoc-panel);
   border-bottom: 1px solid var(--yaodoc-border);
-  padding: 0 16px;
+  padding: 6px 16px;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 .doc-brand {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* 基准 200px、可收缩；剩余空间由其吸收，标题在其中省略 */
+  flex: 1 1 200px;
+  min-width: 0;
 }
 .collapse-btn {
+  flex: none;
   font-size: 18px;
 }
 .doc-logo {
+  flex: none;
   font-weight: 700;
   color: #fff;
   background: var(--yaodoc-primary);
@@ -252,6 +263,10 @@ function onExport(cmd: string): void {
   font-size: 15px;
 }
 .doc-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 16px;
   font-weight: 600;
   color: var(--yaodoc-text);
@@ -260,12 +275,21 @@ function onExport(cmd: string): void {
   display: flex;
   align-items: center;
   gap: 12px;
+  /* 不收缩：空间不足时由页头 flex-wrap 整体换行；自身仅在超出整行时内部换行 */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
 }
 .doc-search {
+  /* 可收缩的搜索框：显式宽度 + 可收缩（min-width 180px），英文占位符更长故更宽 */
+  flex: 0 1 300px;
   width: 300px;
+  min-width: 180px;
 }
-/* 英文占位符更长（Search endpoints (path / name / method)），适当放宽避免截断 */
 .doc-search:lang(en) {
+  flex-basis: 340px;
   width: 340px;
 }
 .doc-body {

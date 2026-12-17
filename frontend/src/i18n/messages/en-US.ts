@@ -48,7 +48,7 @@ const enUS: MessageSchema = {
   },
   group: {
     title: 'Endpoint Groups',
-    management: 'Documentation',
+    management: 'Doc Management',
     globalParams: 'Global Parameters',
     noMatch: 'No matching groups',
     ungrouped: '(Ungrouped)'
@@ -63,7 +63,7 @@ const enUS: MessageSchema = {
     host: 'Host',
     basePath: 'Base Path',
     stats: 'Endpoint Stats',
-    total: 'Endpoints',
+    total: 'Total endpoints',
     noEndpoints: 'No endpoints',
     groups: 'Groups',
     groupName: 'Group',
@@ -74,7 +74,6 @@ const enUS: MessageSchema = {
     terms: 'Terms of Service'
   },
   login: {
-    brand: 'API Docs',
     subtitle: 'Enter your username and password to access the API docs',
     username: 'Username',
     password: 'Password',
@@ -86,7 +85,6 @@ const enUS: MessageSchema = {
     http: 'Request failed (HTTP {status})',
     unexpected: '{message}',
     loadFailed: 'Failed to load docs',
-    loginFailed: 'Sign-in failed: {message}',
     rateLimited: 'Too many sign-in attempts, please try again later',
     invalidCredentials: 'Incorrect username or password, please try again'
   },
@@ -120,7 +118,7 @@ const enUS: MessageSchema = {
   schema: {
     required: 'Required',
     optional: 'Optional',
-    model: 'Model',
+    model: 'Model: ',
     type: 'Type',
     file: 'File · {type}',
     fileBinary: 'File · binary',
@@ -182,7 +180,7 @@ const enUS: MessageSchema = {
       script: 'Script'
     },
     sections: {
-      params: 'Request',
+      params: 'Request Params',
       status: 'Responses',
       schema: 'Response Schema'
     },
@@ -202,6 +200,7 @@ const enUS: MessageSchema = {
     },
     requestBody: 'Request Body',
     bodyRefUnresolvable: 'Request body reference cannot be resolved: {name}',
+    refReasonWrap: '({reason})',
     refReason: {
       external: 'external reference, not loaded automatically',
       wrongKind: 'the referenced object is not a RequestBody',
@@ -225,11 +224,10 @@ const enUS: MessageSchema = {
     noContent: 'This response declares no content ({reason})',
     noContent204: '204 No Content',
     noContentOther: 'no response body',
-    responseStructure: 'Response structure',
+    responseStructure: 'Response structure: ',
     seeResponseParams: '· see "Response Schema" for field details',
     noResponseSchema: 'No Schema declared for this response; structure is not guessed',
     responseExample: 'Response example · {status} · {type}',
-    responseParams: 'Response Schema',
     responseBodyNone: 'This response has no body',
     noDeclaration: 'This endpoint declares no parameters, request body or responses',
     contentType: 'Content-Type: ',
@@ -271,7 +269,6 @@ const enUS: MessageSchema = {
     inheritGlobal: 'Inherits global: {value}; type to override',
     inheritGlobalSensitive: 'Inherits global; type to override',
     inheritSensitive: 'Inherits global (set); type to override',
-    overriddenHint: 'Overrides global; type to override',
     globalHeaderNote: 'Global header (not declared by this endpoint; sent with every request)',
     globalQueryNote: 'Global query (not declared by this endpoint; sent with every request)',
     cookieNote:
@@ -283,6 +280,8 @@ const enUS: MessageSchema = {
     chooseFile: 'Select File',
     chooseFileOptional: 'Choose file (optional)',
     addRow: '+ Add row',
+    formKey: 'Key',
+    formValue: 'Value',
     response: 'Response',
     mockTag: 'Mock',
     responseHeaders: 'Response Headers',

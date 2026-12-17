@@ -537,4 +537,36 @@ describe('TryItOut · 界面语言与请求状态', () => {
     useLocale('zh-CN')
     wrapper.unmount()
   })
+
+  it('切换语言不丢失已选择的文件与表单字段输入（multipart）', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/media/multipart/mixed', 'post'))
+    // multipart 接口默认进入 form-data 模式：通过 el-upload 的 on-change 回调模拟选择文件
+    const upload = wrapper.findComponent({ name: 'ElUpload' })
+    expect(upload.exists()).toBe(true)
+    const file = new File(['hello'], 'report.pdf', { type: 'application/pdf' })
+    ;(upload.props('onChange') as (f: { raw: File | null }) => void)({ raw: file })
+    await wrapper.vm.$nextTick()
+    const fileButton = () => wrapper.find('.try-form-row .el-button').text()
+    expect(fileButton()).toContain('report.pdf')
+    expect(wrapper.find('.try-form-head').text()).toContain('键')
+    const textInput = wrapper.findAll('.try-form-row input').find((i) => i.attributes('placeholder') === '分类')
+    expect(textInput).toBeTruthy()
+    await textInput!.setValue('invoice')
+
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    // 文件选择与文本输入均保留；表头按语言显示
+    expect(fileButton()).toContain('report.pdf')
+    expect((textInput!.element as HTMLInputElement).value).toBe('invoice')
+    expect(wrapper.find('.try-form-head').text()).toContain('Key')
+    expect(wrapper.find('.try-add-row').text()).toBe('+ Add row')
+    // 真实发送时仍携带该文件（状态未被重置）
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+    const body = lastInput().body as FormData
+    expect(body).toBeInstanceOf(FormData)
+    expect(body.get('file')).toBeInstanceOf(File)
+    useLocale('zh-CN')
+    wrapper.unmount()
+  })
 })
