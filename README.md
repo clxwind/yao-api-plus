@@ -581,6 +581,6 @@ yaodoc/
 
 ## 许可证
 
-项目自身代码以 MIT 许可证发布，完整文本见 [LICENSE](https://github.com/clxwind/yaodoc/blob/main/LICENSE)；原 yao-api 项目的版权声明、已有 yao-api-plus contributors 版权声明及许可一并保留，当前维护者信息见 `pyproject.toml` 与 GitHub 项目主页。
+项目自身代码以 MIT 许可证发布，完整文本见 [LICENSE](https://github.com/clxwind/yaodoc/blob/main/LICENSE)；原 yao-api 项目、yao-api-plus contributors 与 YaoDoc contributors 的版权声明及 MIT 许可一并保留，当前维护者信息见 `pyproject.toml` 与 GitHub 项目主页。
 
 内置前端打包了第三方组件，站点图标（favicon）的「yAo」字形轮廓取自开源字体 [Inter](https://github.com/rsms/inter)（Copyright The Inter Project Authors，SIL Open Font License 1.1），仅以内联矢量路径使用，不包含字体文件。wheel / sdist 元数据中的 SPDX `License-Expression` 为 `MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND BlueOak-1.0.0 AND Zlib`，用于汇总实际打包代码涉及的许可；JSZip 选用 MIT 分支，pako 的 `lib/zlib` 部分适用 Zlib 许可。第三方组件的完整许可文本（含保守收录的生产依赖树）见 [THIRD_PARTY_LICENSES.md](https://github.com/clxwind/yaodoc/blob/main/THIRD_PARTY_LICENSES.md)。
