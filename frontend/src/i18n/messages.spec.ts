@@ -102,7 +102,7 @@ describe('消息资源 · 解析层键族覆盖', () => {
     setLocale('zh-CN', { persist: false })
     expect(items.map(constraintLabel)).toEqual(['必须为 5 的倍数', '3 ~ 32 个字符', '正则约束']) // 数值约束在前
     setLocale('en-US', { persist: false })
-    expect(items.map(constraintLabel)).toEqual(['Must be a multiple of 5', '3 ~ 32 characters', 'Regex pattern'])
+    expect(items.map(constraintLabel)).toEqual(['Must be a multiple of 5', 'Length: 3 ~ 32', 'Regex pattern'])
     // 原始关键字与语言无关
     expect(items[1].raw).toBe('minLength: 3, maxLength: 32')
     expect(items[2]).toEqual({ kind: 'pattern', params: {}, raw: 'pattern: "^[a-z]+$"' })
