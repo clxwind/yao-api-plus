@@ -23,10 +23,13 @@ import type {
   OperationObject
 } from '@/types/openapi'
 import { isRef, schemaTypeName, generateExample, resolveRef } from './schema'
-import { safeFileName, downloadBlob } from './export-md'
+import { safeFileName, downloadBlob, resolveDocTitle } from './export-md'
+import type { Translate } from '@/i18n'
+import { isUngrouped } from './openapi-normalize'
 
 // 离线导出 Word：由已加载的 spec 在前端生成真实 .docx，零后端依赖。
-// 与 Markdown/HTML 导出同源。
+// 与 Markdown/HTML 导出同源；工具生成的表头 / 章节标题 / 提示按传入的翻译函数
+// 以导出启动时锁定的语言渲染，业务内容原样输出。
 
 const HEADER_FILL = 'F5F7FA'
 const CODE_FILL = 'F4F4F5'
@@ -69,11 +72,11 @@ function resolveParams(op: OperationObject, spec: OpenAPISpec | null): Parameter
   return out
 }
 
-function paramsTable(params: ParameterObject[]): Table | null {
+function paramsTable(params: ParameterObject[], t: Translate): Table | null {
   if (!params.length) return null
   const header = new TableRow({
     tableHeader: true,
-    children: ['参数名称', '参数说明', '参数位置', '是否必须', '数据类型'].map(headerCell)
+    children: [t('export.columns.name'), t('export.columns.description'), t('export.columns.in'), t('export.columns.required'), t('export.columns.type')].map(headerCell)
   })
   const rows = params.map(
     (p) =>
@@ -82,7 +85,7 @@ function paramsTable(params: ParameterObject[]): Table | null {
           cell(p.name),
           cell(p.description ?? '-'),
           cell(p.in),
-          cell(p.required ? '是' : '否'),
+          cell(p.required ? t('common.yes') : t('common.no')),
           cell(schemaTypeName(p.schema))
         ]
       })
@@ -90,7 +93,7 @@ function paramsTable(params: ParameterObject[]): Table | null {
   return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: tableBorders(), rows: [header, ...rows] })
 }
 
-function requestBodySection(op: OperationObject, spec: OpenAPISpec | null): Paragraph[] {
+function requestBodySection(op: OperationObject, spec: OpenAPISpec | null, t: Translate): Paragraph[] {
   if (!op.requestBody) return []
   const rb: RequestBodyObject | null = isRef(op.requestBody)
     ? resolveRef(op.requestBody.$ref, spec)
@@ -98,22 +101,23 @@ function requestBodySection(op: OperationObject, spec: OpenAPISpec | null): Para
   if (!rb) return []
   const json = rb.content?.['application/json']
   const name = json ? schemaTypeName(json.schema) : 'application/json'
-  const req = rb.required ? '（必填）' : ''
+  const req = rb.required ? t('export.requiredMarker') : ''
   return [
-    new Paragraph({ children: [new TextRun({ text: `请求体 ${req} ${name}`, bold: true })] })
+    new Paragraph({ children: [new TextRun({ text: `${t('export.requestBody')} ${req} ${name}`, bold: true })] })
   ]
 }
 
 function responseBlocks(
   op: OperationObject,
-  spec: OpenAPISpec | null
+  spec: OpenAPISpec | null,
+  t: Translate
 ): { table: Table | null; example: Paragraph[] } {
   const entries = Object.entries(op.responses ?? {})
   if (!entries.length) return { table: null, example: [] }
 
   const header = new TableRow({
     tableHeader: true,
-    children: ['状态码', '说明', 'Schema'].map(headerCell)
+    children: [t('export.columns.code'), t('export.columns.description'), t('export.columns.schema')].map(headerCell)
   })
   const rows = entries.map(([code, r]) => {
     const resp: ResponseObject = isRef(r) ? (resolveRef(r.$ref, spec) ?? {}) : r
@@ -137,7 +141,7 @@ function responseBlocks(
       const ex = generateExample(json.schema, spec)
       if (ex !== null && ex !== undefined) {
         example = [
-          new Paragraph({ children: [new TextRun({ text: '响应示例', bold: true })] }),
+          new Paragraph({ children: [new TextRun({ text: t('export.exampleTitle'), bold: true })] }),
           new Paragraph({
             shading: { type: ShadingType.SOLID, color: CODE_FILL, fill: CODE_FILL },
             children: [
@@ -152,7 +156,7 @@ function responseBlocks(
   return { table, example }
 }
 
-function endpointBlocks(ep: Endpoint, spec: OpenAPISpec | null): (Paragraph | Table)[] {
+function endpointBlocks(ep: Endpoint, spec: OpenAPISpec | null, t: Translate): (Paragraph | Table)[] {
   const op = ep.operation
   const out: (Paragraph | Table)[] = []
 
@@ -169,17 +173,17 @@ function endpointBlocks(ep: Endpoint, spec: OpenAPISpec | null): (Paragraph | Ta
   const desc = ep.description || op.description
   if (desc) out.push(new Paragraph({ text: desc }))
 
-  const pt = paramsTable(resolveParams(op, spec))
+  const pt = paramsTable(resolveParams(op, spec), t)
   if (pt) {
-    out.push(new Paragraph({ children: [new TextRun({ text: '请求参数', bold: true })] }))
+    out.push(new Paragraph({ children: [new TextRun({ text: t('export.paramsTitle'), bold: true })] }))
     out.push(pt)
   }
 
-  out.push(...requestBodySection(op, spec))
+  out.push(...requestBodySection(op, spec, t))
 
-  const { table, example } = responseBlocks(op, spec)
+  const { table, example } = responseBlocks(op, spec, t)
   if (table) {
-    out.push(new Paragraph({ children: [new TextRun({ text: '响应状态', bold: true })] }))
+    out.push(new Paragraph({ children: [new TextRun({ text: t('export.statusTitle'), bold: true })] }))
     out.push(table)
   }
   out.push(...example)
@@ -191,10 +195,11 @@ function buildDocument(
   groups: TagGroup[],
   spec: OpenAPISpec | null,
   config: DocConfig,
+  t: Translate,
   single?: Endpoint
 ): Document {
   const info = spec?.info
-  const title = config.title ?? info?.title ?? 'API 文档'
+  const title = resolveDocTitle(spec, config, t)
   const version = info?.version ?? ''
   const desc = (info?.description ?? '').replace(/^\s*#\s+[^\n]*\n+/, '').trim()
   const date = new Date().toISOString().slice(0, 10)
@@ -210,17 +215,17 @@ function buildDocument(
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      children: [new TextRun({ text: `由 YaoDoc 导出 · ${date}`, italics: true, color: '909399' })]
+      children: [new TextRun({ text: t('export.generatedBy', { date }), italics: true, color: '909399' })]
     })
   )
 
   if (single) {
-    children.push(...endpointBlocks(single, spec))
+    children.push(...endpointBlocks(single, spec, t))
   } else {
     for (const g of groups) {
-      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: g.name })] }))
+      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: isUngrouped(g.name) ? t('group.ungrouped') : g.name })] }))
       if (g.description) children.push(new Paragraph({ text: g.description }))
-      for (const ep of g.endpoints) children.push(...endpointBlocks(ep, spec))
+      for (const ep of g.endpoints) children.push(...endpointBlocks(ep, spec, t))
     }
   }
 
@@ -230,11 +235,12 @@ function buildDocument(
 export async function buildFullDocx(
   groups: TagGroup[],
   spec: OpenAPISpec | null,
-  config: DocConfig
+  config: DocConfig,
+  t: Translate
 ): Promise<void> {
   const base = safeFileName(config.title ?? spec?.info.title ?? 'api')
   const date = new Date().toISOString().slice(0, 10)
-  const doc = buildDocument(groups, spec, config)
+  const doc = buildDocument(groups, spec, config, t)
   const blob = await Packer.toBlob(doc)
   downloadBlob(`${base}-${date}.docx`, blob)
 }
@@ -242,11 +248,12 @@ export async function buildFullDocx(
 export async function buildEndpointDocx(
   ep: Endpoint,
   spec: OpenAPISpec | null,
-  config: DocConfig
+  config: DocConfig,
+  t: Translate
 ): Promise<void> {
   const base = safeFileName(config.title ?? spec?.info.title ?? 'api')
   const epName = ep.id.replace(/[^\w-]+/g, '_')
-  const doc = buildDocument([], spec, config, ep)
+  const doc = buildDocument([], spec, config, t, ep)
   const blob = await Packer.toBlob(doc)
   downloadBlob(`${base}-${epName}.docx`, blob)
 }

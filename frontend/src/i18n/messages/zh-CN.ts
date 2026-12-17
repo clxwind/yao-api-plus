@@ -1,7 +1,8 @@
 // 简体中文消息资源（源语言）：
 // - 本文件的对象结构即消息键类型（MessageSchema），en-US.ts 必须与其完全一致（编译期保证）；
 // - 文案只覆盖 YaoDoc 自身生成的界面文本，不包含任何用户业务内容；
-// - 插值统一使用命名参数 {name}；避免使用消息语法中的特殊字符 @ 与 |。
+// - 插值统一使用命名参数 {name}；避免使用消息语法中的特殊字符 @ 与 |（字面 { } 需写成 {'{'}）。
+// - 解析层（schema-parse / baseUrl / request）只产出结构化描述符（键 + 参数），在此提供文案。
 const zhCN = {
   app: {
     docTitle: 'YaoDoc 文档', // 浏览器标题的默认回退（业务标题优先）
@@ -16,7 +17,14 @@ const zhCN = {
     closeOthersConfirm: '关闭其他标签，仅保留当前标签？',
     closeOthers: '关闭其他',
     closeAll: '关闭全部',
-    selectEndpoint: '从左侧选择接口打开标签'
+    selectEndpoint: '从左侧选择接口打开标签',
+    yes: '是',
+    no: '否',
+    unknown: '未知',
+    cancel: '取消',
+    confirm: '确定',
+    edit: '编辑',
+    delete: '删除'
   },
   locale: {
     label: '语言'
@@ -48,7 +56,7 @@ const zhCN = {
   home: {
     noDescription: '暂无简介，可在 FastAPI 中设置 description，或传给 YaoDoc(description="...")',
     serverInfo: '服务信息',
-    // {servers} / {operationServers} / {baseUrl} 以 <code> 插槽渲染（见 HomeView 的 i18n-t）
+    // {servers} / {operationServers} / {baseUrl} 以 <code> 插槽渲染（见 HomeView 的 Translation 组件）
     serverInfoNote:
       '以上为基于 OpenAPI 全局 {servers} 与部署前缀解析的默认服务信息；具体接口可使用 {operationServers} 或调试区手动 {baseUrl} 覆盖，本信息不代表所有接口的唯一请求目标。',
     serverResolveFailed: '全局服务地址解析失败：{message}',
@@ -83,6 +91,287 @@ const zhCN = {
     loginFailed: '登录失败：{message}',
     rateLimited: '登录尝试过于频繁，请稍后再试',
     invalidCredentials: '用户名或密码错误，请重试'
+  },
+
+  // ---- Schema 约束（键 = constraint.{kind}，与 schema-parse 的 ConstraintKind 一一对应） ----
+  constraint: {
+    range: '{min} ~ {max}',
+    gt: '> {value}',
+    gte: '≥ {value}',
+    lt: '< {value}',
+    lte: '≤ {value}',
+    extra: '{keyword}: {value}',
+    multipleOf: '必须为 {value} 的倍数',
+    minLength: '最少 {value} 个字符',
+    maxLength: '最多 {value} 个字符',
+    charsRange: '{min} ~ {max} 个字符',
+    pattern: '正则约束',
+    minItems: '至少 {value} 项',
+    maxItems: '最多 {value} 项',
+    itemsRange: '{min} ~ {max} 项',
+    uniqueItems: '元素不可重复',
+    minProperties: '至少 {value} 个属性',
+    maxProperties: '最多 {value} 个属性',
+    propsRange: '{min} ~ {max} 个属性',
+    noExtraProperties: '不允许额外属性',
+    enum: '枚举：{values}',
+    const: '固定值：{value}'
+  },
+
+  // ---- Schema 字段树 / 说明标签 ----
+  schema: {
+    required: '必填',
+    optional: '可选',
+    model: '模型',
+    type: '类型',
+    file: '文件 · {type}',
+    fileBinary: '文件 · binary',
+    overriddenByOperation: '已覆盖 PathItem 级定义',
+    unresolvableRef: '未解析引用',
+    deprecated: '已废弃',
+    recursiveRef: '递归引用 → {name}',
+    unresolvable: {
+      external: '外部引用',
+      unsupported: '暂不支持的引用形式',
+      wrongKind: '引用对象类型不匹配',
+      missing: '引用不存在'
+    },
+    unresolvedRefDetail: '未解析引用（{reason}）：{name}',
+    anyType: '任意类型',
+    neverType: '不允许任何值',
+    readOnly: 'readOnly · 仅响应，请求不发送',
+    writeOnly: 'writeOnly · 仅请求，响应不返回',
+    discriminator: '判别字段：{property}{mapping}',
+    discriminatorMapping: '（{mapping}）',
+    element: '元素：{description}',
+    elementConstraint: '元素 {label}',
+    elementDefault: '元素默认 {value}',
+    elementDeprecated: '元素已废弃',
+    advancedKeywords: '含高级关键字（{keywords}）· 见 Open 原始定义',
+    branch: '分支 {n}',
+    combinator: {
+      allOfHint: '需同时满足所有分支',
+      anyOfHint: '满足任一分支',
+      oneOfHint: '恰好满足一个分支'
+    },
+    empty: '未声明字段结构'
+  },
+
+  // ---- 示例 ----
+  example: {
+    unavailable: {
+      'no-schema': '未声明 Schema',
+      untyped: 'Schema 无类型约束（any），无可靠示例',
+      'unresolved-ref': '引用无法解析',
+      never: 'Schema 不允许任何值',
+      'no-branch': '组合分支均无法生成示例'
+    },
+    source: {
+      declared: 'OpenAPI 声明',
+      generated: '自动生成 · 未校验'
+    },
+    empty: '无法生成示例',
+    emptyWithReason: '无法生成示例：{reason}',
+    defaultTitle: '示例'
+  },
+
+  // ---- 接口详情 ----
+  endpoint: {
+    tabs: {
+      doc: '文档',
+      debug: '调试',
+      open: 'Open',
+      script: 'Script'
+    },
+    sections: {
+      params: '请求参数',
+      status: '响应状态',
+      schema: '响应参数'
+    },
+    paramGroups: {
+      path: 'Path 参数',
+      query: 'Query 参数',
+      header: 'Header 参数',
+      cookie: 'Cookie 参数'
+    },
+    columns: {
+      name: '参数名称',
+      type: '数据类型',
+      required: '必填',
+      nullable: '可空',
+      default: '默认值',
+      description: '参数说明'
+    },
+    requestBody: '请求体',
+    bodyRefUnresolvable: '请求体引用无法解析：{name}',
+    refReason: {
+      external: '外部引用，暂不自动加载',
+      wrongKind: '引用目标不是 RequestBody 对象',
+      missing: '文档中不存在'
+    },
+    noSchemaForContentType: '该 Content-Type 未声明 Schema 结构',
+    noRequestBody: '未声明请求体',
+    requestExample: '请求示例 · {type}',
+    statusColumns: {
+      code: '状态码',
+      description: '说明',
+      contentType: 'Content-Type',
+      headers: '响应 Header'
+    },
+    refUnresolvable: '引用无法解析：{name}',
+    noResponseBody: '无响应体',
+    headersCount: '{count} 个',
+    response: '响应 · {status}',
+    responseHeaders: '响应 Header',
+    responseRefUnresolvable: '响应引用无法解析：{name}',
+    noContent: '该响应未声明内容（{reason}）',
+    noContent204: '204 No Content',
+    noContentOther: '无响应体',
+    responseStructure: '响应结构',
+    seeResponseParams: '· 字段详情见「响应参数」',
+    noResponseSchema: '该响应未声明 Schema，不推测数据结构',
+    responseExample: '响应示例 · {status} · {type}',
+    responseParams: '响应参数',
+    responseBodyNone: '该响应无响应体',
+    noDeclaration: '该接口未声明参数、请求体与响应',
+    contentType: 'Content-Type：',
+    scriptAddressFailed: '无法生成示例请求地址：{reason}',
+    scriptBaseUnresolved: 'Base URL 未解析',
+    codeLang: {
+      openapi: 'OpenAPI Operation'
+    }
+  },
+
+  // ---- 在线调试 ----
+  try: {
+    title: '调试',
+    subtitle: 'Try It Out',
+    send: '发送',
+    mock: '模拟',
+    real: '真实',
+    mockTitle: '模拟响应：由 OpenAPI 响应 schema 合成示例，不发起真实请求',
+    baseUrlPlaceholder: 'Base URL（留空自动）',
+    baseUrlTitle: '手动 Base URL 优先；留空则自动解析：接口 / 路径 / 全局 servers → origin + 部署前缀 → 当前站点',
+    baseUrlUnresolved: 'Base URL 无法解析',
+    baseUrlSourceTitle: 'Base URL 来源（手动设置优先；留空自动解析）',
+    tabs: {
+      path: '路径参数',
+      header: '请求头',
+      query: '查询参数',
+      body: '请求体',
+      cookie: 'Cookie'
+    },
+    unknownType: '未知类型',
+    enumOptions: '可选：{values}',
+    defaultHint: '默认 {value}',
+    placeholderUnset: '未填写',
+    placeholderEnum: '请选择（可不填）',
+    placeholderBoolean: '未填写（可选 true / false）',
+    placeholderType: '请输入 {type}',
+    inheritOverridden: '已覆盖全局',
+    inheritGlobal: '继承全局：{value}，输入可覆盖',
+    inheritGlobalSensitive: '继承全局，输入可覆盖',
+    inheritSensitive: '继承全局（已设置），输入可覆盖',
+    overriddenHint: '已覆盖全局，输入可覆盖',
+    globalHeaderNote: '全局 Header（接口未声明，随请求发送）',
+    globalQueryNote: '全局 Query（接口未声明，随请求发送）',
+    cookieNote:
+      '浏览器限制：脚本无法通过 XHR/fetch 自行设置 Cookie 请求头（Forbidden Header Name），此处填写的 Cookie 在浏览器中不会被发送。如需验证 Cookie，请在文档站点域下设置真实 Cookie，或使用 API 调试工具 / 后端代理。',
+    file: '文件',
+    format: '格式化',
+    jsonBodyPlaceholder: 'JSON 请求体',
+    textBodyPlaceholder: '文本请求体（默认留空，按需输入）',
+    chooseFile: '选择文件',
+    chooseFileOptional: '选择文件（可不选）',
+    addRow: '+ 添加一行',
+    response: '响应',
+    mockTag: '模拟',
+    responseHeaders: '响应头',
+    responseBody: '响应体',
+    crossOriginWarning: '目标服务 {origin} 与文档站点不同源：请求将携带已填写的 Header 与全局认证参数发送到该域，请确认目标可信。',
+    missingPathParam: '路径参数未填写：{names}（必填，需填写后才能发送）',
+    missingOtherParams: '未填写的必填参数：{names}（仍将发送，可用于验证服务端校验）',
+    baseUrlUndetermined: '无法确定业务请求的 Base URL',
+    cspBlocked:
+      '目标源 {origin} 未在文档页 CSP 白名单中，浏览器会拦截该请求（实际目标：{url}）。请在服务端 YaoDoc(allowed_connect_origins=[...]) 中放行该源，或改为同源目标。',
+    crossOriginConfirm: '请求将发送到其他源：{url}。将携带已填写的 Header、Query 与请求体（可能包含凭证），请确认目标可信。',
+    crossOriginTitle: '跨源请求确认',
+    continueSend: '继续发送',
+    invalidJson: '请求体不是合法 JSON'
+  },
+
+  // ---- 请求层错误（request.ts 的 RequestError 描述符） ----
+  request: {
+    error: {
+      invalidUrl: '请求地址无效（仅支持 http / https）：{url}',
+      redirectBlocked:
+        '目标返回了重定向，已阻止自动跟随（避免请求体、Query 与自定义凭证发往下一跳）。浏览器不会披露 Location；如需访问下一跳，请确认目标可信后手动调整 Base URL 重新发送。原请求：{url}',
+      bodyOnGetHead: '浏览器不支持 GET / HEAD 请求携带请求体（当前请求体非空，实际也不会被发送）；请改用 POST 等方法或清空请求体。',
+      network:
+        '网络错误：无法连接 {url}（请确认目标可达；跨源目标还需目标服务允许 CORS，且其源已在文档页 CSP 白名单中；也可在调试区开启「模拟响应」）'
+    }
+  },
+
+  // ---- Base URL（来源名称与解析错误描述符） ----
+  baseUrl: {
+    source: {
+      manual: '手动设置',
+      operation: '接口级 servers',
+      'path-item': '路径级 servers',
+      spec: '全局 servers',
+      'root-path': '部署前缀回退',
+      origin: '当前站点'
+    },
+    error: {
+      variableNoDefault: '服务器地址变量未声明 default（OpenAPI 规范要求）：{names}',
+      variableMissingDefault: '服务器地址变量未定义默认值：{names}',
+      unresolvable: '服务器地址无法解析：{url}',
+      notHttpBase: '服务器地址必须是 http(s) 地址且不含查询参数 / 片段：{url}',
+      aggregatedNoServers: '聚合服务「{name}」的接口未声明 servers，无法确定业务请求目标；请手动设置 Base URL',
+      originBase: '无法确定业务请求基址：{origin}',
+      manualNonHttp: 'Base URL 无效：仅支持 http / https：{url}',
+      manualInvalid: 'Base URL 无效：请输入完整地址（如 http://host:port/base）或以 / 开头的路径：{url}'
+    }
+  },
+
+  // ---- 全局参数 ----
+  globalParams: {
+    title: '全局参数设置',
+    alertTitle: '全局参数说明',
+    alertText:
+      '在此添加全局参数后，所有接口的「调试」标签页会在发送时自动合并该参数（接口局部填写的值优先）。支持 header 与 query 两种方式。参数明文保存在当前浏览器的 localStorage 中（按文档实例隔离，跨会话保留），请勿在共用设备上保存真实长期凭证。',
+    list: '全局参数列表',
+    add: '添加参数',
+    columns: {
+      name: '参数名称',
+      value: '参数值',
+      type: '参数类型',
+      actions: '操作'
+    },
+    empty: '暂无全局参数',
+    editTitle: '编辑参数',
+    addTitle: '新增参数',
+    namePlaceholder: '请输入参数名称',
+    valuePlaceholder: '请输入参数值（可为空）'
+  },
+
+  // ---- 导出（Markdown / HTML / Word / PDF 中由 YaoDoc 生成的文案） ----
+  export: {
+    paramsTitle: '请求参数',
+    requestBody: '请求体',
+    requiredMarker: '（必填）',
+    statusTitle: '响应状态',
+    exampleTitle: '响应示例',
+    columns: {
+      name: '参数名称',
+      description: '参数说明',
+      in: '参数位置',
+      required: '是否必须',
+      type: '数据类型',
+      code: '状态码',
+      schema: 'Schema'
+    },
+    generatedBy: '由 YaoDoc 导出 · {date}'
   }
 }
 

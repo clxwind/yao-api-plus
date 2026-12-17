@@ -1,4 +1,5 @@
 import type { HttpMethod } from '@/types/openapi'
+import type { MessageDescriptor } from '@/i18n'
 import { appendPath, isHttpUrl } from '@/utils/baseUrl'
 
 // Try-It-Out 的请求执行层：
@@ -9,6 +10,9 @@ import { appendPath, isHttpUrl } from '@/utils/baseUrl'
 // 重定向安全：业务请求不自动跟随重定向（不发送下一跳、不重试、不依赖浏览器移除 Authorization），
 // 请求体、Query 与自定义凭证都不会在未经确认的情况下发往其他目标；浏览器对 redirect: 'manual'
 // 只暴露 opaqueredirect（无 Location / 状态码 / 响应体），界面明确提示。
+//
+// 本模块不依赖界面语言：工具自身的错误以 RequestError 携带消息描述符（request.error.*）抛出，
+// 由界面按当前语言渲染；非本模块抛出的异常（浏览器 / 网络）原样透出给调用方分类。
 
 export interface TryResponse {
   status: number
@@ -93,9 +97,27 @@ export function isCrossOrigin(url: string, pageOrigin: string): boolean {
   }
 }
 
-/** 发送前校验最终请求地址：仅接受 http(s)，无效地址阻止发送 */
-export function validateRequestUrl(url: string): string | null {
-  if (!isHttpUrl(url)) return `请求地址无效（仅支持 http / https）：${url}`
+/** 工具自身的请求错误：携带消息描述符（语言无关），界面按当前语言渲染 */
+export class RequestError extends Error {
+  /** 已耗时（ms），供界面在失败时展示 */
+  durationMs?: number
+
+  constructor(
+    public readonly descriptor: MessageDescriptor,
+    options?: { cause?: unknown }
+  ) {
+    super(descriptor.key, options)
+    this.name = 'RequestError'
+  }
+}
+
+export function isRequestError(e: unknown): e is RequestError {
+  return e instanceof RequestError
+}
+
+/** 发送前校验最终请求地址：仅接受 http(s)，无效地址阻止发送（返回消息描述符） */
+export function validateRequestUrl(url: string): MessageDescriptor | null {
+  if (!isHttpUrl(url)) return { key: 'request.error.invalidUrl', params: { url } }
   return null
 }
 
@@ -119,12 +141,9 @@ export function isAbortError(e: unknown): boolean {
 }
 
 /** 重定向被阻止时的错误（浏览器不提供 Location / 状态码 / 响应内容） */
-export class RedirectBlockedError extends Error {
+export class RedirectBlockedError extends RequestError {
   constructor(url: string) {
-    super(
-      `目标返回了重定向，已阻止自动跟随（避免请求体、Query 与自定义凭证发往下一跳）。` +
-        `浏览器不会披露 Location；如需访问下一跳，请确认目标可信后手动调整 Base URL 重新发送。原请求：${url}`
-    )
+    super({ key: 'request.error.redirectBlocked', params: { url } })
     this.name = 'RedirectBlockedError'
   }
 }
@@ -171,9 +190,7 @@ export async function sendRequest(
   // fetch 规范禁止 GET / HEAD 携带请求体（会抛 TypeError）；XHR 也会忽略该请求体，并非原样发送。
   // 明确提示而不是显示为普通网络错误；无请求体或空请求体的 GET / HEAD 不受影响。
   if ((input.method === 'get' || input.method === 'head') && hasRequestBody(input.body)) {
-    throw new Error(
-      '浏览器不支持 GET / HEAD 请求携带请求体（当前请求体非空，实际也不会被发送）；请改用 POST 等方法或清空请求体。'
-    )
+    throw new RequestError({ key: 'request.error.bodyOnGetHead' })
   }
   const start = performance.now()
   let res: Response
@@ -194,17 +211,15 @@ export async function sendRequest(
       throw e
     }
     const durationMs = Math.round(performance.now() - start)
-    const ex = new Error(
-      `网络错误：无法连接 ${url}（请确认目标可达；跨源目标还需目标服务允许 CORS，且其源已在文档页 CSP 白名单中；也可在调试区开启「模拟响应」）`
-    )
-    ;(ex as Error & { durationMs?: number }).durationMs = durationMs
+    const ex = new RequestError({ key: 'request.error.network', params: { url } })
+    ex.durationMs = durationMs
     throw ex
   }
   const durationMs = Math.round(performance.now() - start)
   // redirect: 'manual' 下浏览器只给出 opaqueredirect（status 0），不披露 Location / 状态码 / 响应体
   if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
     const ex = new RedirectBlockedError(url)
-    ;(ex as Error & { durationMs?: number }).durationMs = durationMs
+    ex.durationMs = durationMs
     throw ex
   }
   // 读取原始文本，避免自动 JSON 解析后再 stringify 失真

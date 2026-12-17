@@ -243,9 +243,38 @@ export interface CombinatorBranch {
   typeText: string
 }
 
-/** 展示用约束项：label 为人类可读文本；raw 为原始关键字与值（供 tooltip 查看） */
+/**
+ * 约束项的类型（语言无关）。界面按当前语言渲染（见 i18n/labels.ts 的 constraintLabel）：
+ * - range / gt / gte / lt / lte / extra 为中性符号文本（"1 ~ 10"、"> 0"、"{keyword}: {value}"），无需翻译；
+ * - 其余类型对应消息键 `constraint.{kind}`，params 为插值参数。
+ */
+export type ConstraintKind =
+  | 'range'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte'
+  | 'multipleOf'
+  | 'minLength'
+  | 'maxLength'
+  | 'charsRange'
+  | 'pattern'
+  | 'minItems'
+  | 'maxItems'
+  | 'itemsRange'
+  | 'uniqueItems'
+  | 'minProperties'
+  | 'maxProperties'
+  | 'propsRange'
+  | 'noExtraProperties'
+  | 'enum'
+  | 'const'
+  | 'extra'
+
+/** 展示用约束项：kind + params 为结构化描述（不依赖界面语言）；raw 为原始关键字与值（供 tooltip 查看） */
 export interface ConstraintItem {
-  label: string
+  kind: ConstraintKind
+  params: Record<string, unknown>
   raw?: string
 }
 
@@ -293,21 +322,20 @@ function jsonText(v: unknown): string {
 }
 
 /**
- * 把原始约束关键字格式化为直观描述（集中实现，供所有表格复用）。
+ * 把原始约束关键字格式化为结构化约束项（集中实现，供所有表格复用；显示文案由界面按语言渲染）。
  *
  * 版本差异：`exclusiveMinimum/Maximum` 在 3.0 中为布尔（修饰 minimum/maximum），
  * 在 3.1 中为数值（独立边界）。按其**实际类型**识别，不依赖文档版本号。
  *
- * 合并规则（仅在不损失信息时合并）：
- * - minimum + maximum 且均非排他 → `a ~ b`
- * - minLength + maxLength → `a ~ b 个字符`；minItems + maxItems → `a ~ b 项`
- * - minProperties + maxProperties → `a ~ b 个属性`
- * 排他边界单独展示为 `> x` / `< x`，并保留 raw 供查看。
+ * 合并规则（仅在不损失信息时合并）：minimum + maximum 且均非排他 → `range`；
+ * minLength + maxLength → `charsRange`；minItems + maxItems → `itemsRange`；
+ * minProperties + maxProperties → `propsRange`。排他边界单独输出为 `gt` / `lt`，并保留 raw 供查看。
  */
 export function formatConstraints(raw: ConstraintSummary['raw']): ConstraintItem[] {
   const out: ConstraintItem[] = []
   const has = (k: keyof ConstraintSummary['raw']) => raw[k] !== undefined
-  const add = (label: string, r?: string) => out.push(r ? { label, raw: r } : { label })
+  const add = (kind: ConstraintKind, params: Record<string, unknown> = {}, r?: string) =>
+    out.push(r ? { kind, params, raw: r } : { kind, params })
 
   // ---- 数值 ----
   const exMin = raw.exclusiveMinimum
@@ -316,61 +344,49 @@ export function formatConstraints(raw: ConstraintSummary['raw']): ConstraintItem
   const maxExclusive = exMax === true
   const exMinNum = typeof exMin === 'number' ? exMin : undefined // 3.1 数值
   const exMaxNum = typeof exMax === 'number' ? exMax : undefined
-  const parts: string[] = []
-  const raws: string[] = []
   if (has('minimum') && has('maximum') && !minExclusive && !maxExclusive) {
-    parts.push(`${raw.minimum} ~ ${raw.maximum}`)
-    raws.push(`minimum: ${jsonText(raw.minimum)}`, `maximum: ${jsonText(raw.maximum)}`)
+    add('range', { min: raw.minimum, max: raw.maximum }, `minimum: ${jsonText(raw.minimum)}, maximum: ${jsonText(raw.maximum)}`)
   } else {
     if (has('minimum')) {
-      parts.push(minExclusive ? `> ${raw.minimum}` : `≥ ${raw.minimum}`)
-      raws.push(`minimum: ${jsonText(raw.minimum)}${minExclusive ? ', exclusiveMinimum: true' : ''}`)
+      add(minExclusive ? 'gt' : 'gte', { value: raw.minimum }, `minimum: ${jsonText(raw.minimum)}${minExclusive ? ', exclusiveMinimum: true' : ''}`)
     }
     if (has('maximum')) {
-      parts.push(maxExclusive ? `< ${raw.maximum}` : `≤ ${raw.maximum}`)
-      raws.push(`maximum: ${jsonText(raw.maximum)}${maxExclusive ? ', exclusiveMaximum: true' : ''}`)
+      add(maxExclusive ? 'lt' : 'lte', { value: raw.maximum }, `maximum: ${jsonText(raw.maximum)}${maxExclusive ? ', exclusiveMaximum: true' : ''}`)
     }
   }
-  if (exMinNum !== undefined) {
-    parts.push(`> ${exMinNum}`)
-    raws.push(`exclusiveMinimum: ${exMinNum}`)
-  }
-  if (exMaxNum !== undefined) {
-    parts.push(`< ${exMaxNum}`)
-    raws.push(`exclusiveMaximum: ${exMaxNum}`)
-  }
-  if (parts.length) add(parts.join(', '), raws.join(', '))
-  if (has('multipleOf')) add(`必须为 ${raw.multipleOf} 的倍数`, `multipleOf: ${jsonText(raw.multipleOf)}`)
+  if (exMinNum !== undefined) add('gt', { value: exMinNum }, `exclusiveMinimum: ${exMinNum}`)
+  if (exMaxNum !== undefined) add('lt', { value: exMaxNum }, `exclusiveMaximum: ${exMaxNum}`)
+  if (has('multipleOf')) add('multipleOf', { value: raw.multipleOf }, `multipleOf: ${jsonText(raw.multipleOf)}`)
 
   // ---- 字符串 ----
   if (has('minLength') && has('maxLength')) {
-    add(`${raw.minLength} ~ ${raw.maxLength} 个字符`, `minLength: ${raw.minLength}, maxLength: ${raw.maxLength}`)
+    add('charsRange', { min: raw.minLength, max: raw.maxLength }, `minLength: ${raw.minLength}, maxLength: ${raw.maxLength}`)
   } else if (has('minLength')) {
-    add(`最少 ${raw.minLength} 个字符`, `minLength: ${raw.minLength}`)
+    add('minLength', { value: raw.minLength }, `minLength: ${raw.minLength}`)
   } else if (has('maxLength')) {
-    add(`最多 ${raw.maxLength} 个字符`, `maxLength: ${raw.maxLength}`)
+    add('maxLength', { value: raw.maxLength }, `maxLength: ${raw.maxLength}`)
   }
-  if (has('pattern')) add('正则约束', `pattern: ${jsonText(raw.pattern)}`)
+  if (has('pattern')) add('pattern', {}, `pattern: ${jsonText(raw.pattern)}`)
 
   // ---- 数组 ----
   if (has('minItems') && has('maxItems')) {
-    add(`${raw.minItems} ~ ${raw.maxItems} 项`, `minItems: ${raw.minItems}, maxItems: ${raw.maxItems}`)
+    add('itemsRange', { min: raw.minItems, max: raw.maxItems }, `minItems: ${raw.minItems}, maxItems: ${raw.maxItems}`)
   } else if (has('minItems')) {
-    add(`至少 ${raw.minItems} 项`, `minItems: ${raw.minItems}`)
+    add('minItems', { value: raw.minItems }, `minItems: ${raw.minItems}`)
   } else if (has('maxItems')) {
-    add(`最多 ${raw.maxItems} 项`, `maxItems: ${raw.maxItems}`)
+    add('maxItems', { value: raw.maxItems }, `maxItems: ${raw.maxItems}`)
   }
-  if (raw.uniqueItems === true) add('元素不可重复', 'uniqueItems: true')
+  if (raw.uniqueItems === true) add('uniqueItems', {}, 'uniqueItems: true')
 
   // ---- 对象 ----
   if (has('minProperties') && has('maxProperties')) {
-    add(`${raw.minProperties} ~ ${raw.maxProperties} 个属性`, `minProperties: ${raw.minProperties}, maxProperties: ${raw.maxProperties}`)
+    add('propsRange', { min: raw.minProperties, max: raw.maxProperties }, `minProperties: ${raw.minProperties}, maxProperties: ${raw.maxProperties}`)
   } else if (has('minProperties')) {
-    add(`至少 ${raw.minProperties} 个属性`, `minProperties: ${raw.minProperties}`)
+    add('minProperties', { value: raw.minProperties }, `minProperties: ${raw.minProperties}`)
   } else if (has('maxProperties')) {
-    add(`最多 ${raw.maxProperties} 个属性`, `maxProperties: ${raw.maxProperties}`)
+    add('maxProperties', { value: raw.maxProperties }, `maxProperties: ${raw.maxProperties}`)
   }
-  if (raw.additionalProperties === false) add('不允许额外属性', 'additionalProperties: false')
+  if (raw.additionalProperties === false) add('noExtraProperties', {}, 'additionalProperties: false')
   return out
 }
 
@@ -648,10 +664,13 @@ function buildConstraints(s: SchemaObject): ConstraintSummary {
       'additionalProperties'
     ] as const
   ).forEach(set)
-  // 未建模的约束关键字：以原始定义保留
+  // 未建模的约束关键字：以原始定义保留（中性文本 "{keyword}: {value}"）
   const extras: ConstraintItem[] = []
   for (const k of EXTRA_CONSTRAINT_KEYS) {
-    if (s[k] !== undefined) extras.push({ label: `${k}: ${jsonText(s[k])}`, raw: `${k}: ${jsonText(s[k])}` })
+    if (s[k] !== undefined) {
+      const value = jsonText(s[k])
+      extras.push({ kind: 'extra', params: { keyword: k, value }, raw: `${k}: ${value}` })
+    }
   }
   return { items: [...formatConstraints(raw), ...extras], raw }
 }
@@ -865,10 +884,8 @@ export interface FieldNode {
   description?: string
   enumValues?: unknown[]
   constValue?: unknown
-  /** 约束标签（人类可读文本，兼容旧调用方） */
-  constraints: string[]
-  /** 约束项（含原始关键字，供 tooltip） */
-  constraintItems: ConstraintItem[]
+  /** 约束项（结构化、语言无关；显示文案由界面按当前语言渲染） */
+  constraints: ConstraintItem[]
   example?: unknown
   deprecated: boolean
   readOnly: boolean
@@ -900,10 +917,6 @@ export interface FieldNode {
 /** 递归深度保护上限，防止恶意或极深的 schema 导致栈溢出 */
 export const MAX_FIELD_DEPTH = 32
 
-function constraintItems(info: SchemaInfo): ConstraintItem[] {
-  return info.constraints.items
-}
-
 function primitiveNode(info: SchemaInfo, name: string, path: string, required: boolean | undefined): FieldNode {
   const node: FieldNode = {
     name,
@@ -915,8 +928,7 @@ function primitiveNode(info: SchemaInfo, name: string, path: string, required: b
     nullable: info.nullable,
     default: info.default,
     description: info.description,
-    constraints: constraintItems(info).map((c) => c.label),
-    constraintItems: constraintItems(info),
+    constraints: info.constraints.items,
     deprecated: info.deprecated,
     readOnly: info.readOnly,
     writeOnly: info.writeOnly,
@@ -1172,27 +1184,22 @@ export function fieldTypeLabel(node: FieldNode): string {
   return t
 }
 
-/** 枚举 / const 的展示项（紧凑：enum: "a" | "b"；原始值可查看） */
+/** 枚举 / const 的展示项：值列表本身为中性 JSON 文本，前缀文案由界面按语言渲染（原始值可查看） */
 export function fieldEnumItems(node: FieldNode): ConstraintItem[] {
   const items: ConstraintItem[] = []
   if (node.enumValues && node.enumValues.length) {
     const rawList = node.enumValues.map((v) => (v === null ? 'null' : JSON.stringify(v))).join(' | ')
-    items.push({ label: `枚举：${rawList}`, raw: `enum: [${node.enumValues.map(jsonText).join(', ')}]` })
+    items.push({ kind: 'enum', params: { values: rawList }, raw: `enum: [${node.enumValues.map(jsonText).join(', ')}]` })
   }
   if (node.constValue !== undefined) {
-    items.push({ label: `固定值：${jsonText(node.constValue)}`, raw: `const: ${jsonText(node.constValue)}` })
+    items.push({ kind: 'const', params: { value: jsonText(node.constValue) }, raw: `const: ${jsonText(node.constValue)}` })
   }
   return items
 }
 
 /** 全部约束展示项：枚举 / const / 长度范围 / 数值范围 / pattern / 数组 / 对象 等（含原始值） */
 export function fieldConstraintItems(node: FieldNode): ConstraintItem[] {
-  return [...fieldEnumItems(node), ...node.constraintItems]
-}
-
-/** 约束标签文本（兼容旧调用方） */
-export function fieldConstraintTags(node: FieldNode): string[] {
-  return fieldConstraintItems(node).map((c) => c.label)
+  return [...fieldEnumItems(node), ...node.constraints]
 }
 
 /** 默认值展示：'' = 无默认值；'null' = 显式 default: null；其余为 JSON 文本 */

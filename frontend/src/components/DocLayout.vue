@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Search, Menu, Brush, Download, Lock } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useUiStore, THEMES } from '@/store/ui'
-import { formatMessage, useI18n } from '@/i18n'
+import { currentLocale, formatMessage, translatorFor, useI18n } from '@/i18n'
 import GroupTree from './GroupTree.vue'
 import EndpointDetail from './EndpointDetail.vue'
 import DocTabs from './DocTabs.vue'
@@ -71,31 +71,34 @@ function onExport(cmd: string): void {
   const spec = doc.spec
   const date = new Date().toISOString().slice(0, 10)
   const base = safeFileName(doc.title || 'api')
+  // 导出语言在启动导出时锁定：异步生成（如 Word 打包）过程中切换语言不会造成同一文档中英混排
+  const locale = currentLocale()
+  const exportT = translatorFor(locale)
 
   if (cmd === 'all-md') {
-    const content = buildFullMarkdown(doc.groups, spec, doc.config)
+    const content = buildFullMarkdown(doc.groups, spec, doc.config, exportT)
     downloadText(`${base}-${date}.md`, content, 'text/markdown;charset=utf-8')
   } else if (cmd === 'all-html') {
-    const md = buildFullMarkdown(doc.groups, spec, doc.config)
-    downloadText(`${base}-${date}.html`, markdownToHtml(md, doc.title), 'text/html;charset=utf-8')
+    const md = buildFullMarkdown(doc.groups, spec, doc.config, exportT)
+    downloadText(`${base}-${date}.html`, markdownToHtml(md, doc.title, locale), 'text/html;charset=utf-8')
   } else if ((cmd === 'ep-md' || cmd === 'ep-html') && doc.activeEndpoint) {
     const epName = doc.activeEndpoint.id.replace(/[^\w-]+/g, '_')
-    const md = buildEndpointMarkdown(doc.activeEndpoint, spec)
+    const md = buildEndpointMarkdown(doc.activeEndpoint, spec, exportT)
     if (cmd === 'ep-md') {
       downloadText(`${base}-${epName}.md`, md, 'text/markdown;charset=utf-8')
     } else {
-      downloadText(`${base}-${epName}.html`, markdownToHtml(md, doc.title), 'text/html;charset=utf-8')
+      downloadText(`${base}-${epName}.html`, markdownToHtml(md, doc.title, locale), 'text/html;charset=utf-8')
     }
   } else if (cmd === 'all-docx') {
-    void buildFullDocx(doc.groups, spec, doc.config)
+    void buildFullDocx(doc.groups, spec, doc.config, exportT)
   } else if (cmd === 'ep-docx' && doc.activeEndpoint) {
-    void buildEndpointDocx(doc.activeEndpoint, spec, doc.config)
+    void buildEndpointDocx(doc.activeEndpoint, spec, doc.config, exportT)
   } else if (cmd === 'all-pdf') {
-    const md = buildFullMarkdown(doc.groups, spec, doc.config)
-    openPrintWindow(md, doc.title || 'api')
+    const md = buildFullMarkdown(doc.groups, spec, doc.config, exportT)
+    openPrintWindow(md, doc.title || 'api', locale)
   } else if (cmd === 'ep-pdf' && doc.activeEndpoint) {
-    const md = buildEndpointMarkdown(doc.activeEndpoint, spec)
-    openPrintWindow(md, doc.title || 'api')
+    const md = buildEndpointMarkdown(doc.activeEndpoint, spec, exportT)
+    openPrintWindow(md, doc.title || 'api', locale)
   }
 }
 </script>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { Translation } from 'vue-i18n'
 import { useDocStore } from '@/store/doc'
-import { groupDisplayName, useI18n } from '@/i18n'
+import { groupDisplayName, formatMessage, useI18n } from '@/i18n'
 import MethodBadge from './MethodBadge.vue'
 import type { HttpMethod } from '@/types/openapi'
 import { resolveAutomaticBaseUrl } from '@/utils/baseUrl'
@@ -46,7 +46,7 @@ const serverInfo = computed<ServerInfo>(() => {
       host: '-',
       basePath: '-',
       rawUrl: base.raw ?? doc.spec?.servers?.[0]?.url ?? '/',
-      error: base.error ?? t('home.unresolvedServer')
+      error: base.error ? formatMessage(base.error) : t('home.unresolvedServer')
     }
   }
   try {

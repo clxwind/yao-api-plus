@@ -1,7 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   appendPath,
-  baseUrlSourceLabel,
   resolveAutomaticBaseUrl,
   resolveEffectiveBaseUrl,
   resolveManualBaseUrl,
@@ -9,6 +8,13 @@ import {
   resolveServerUrl,
   type BaseUrlContext
 } from './baseUrl'
+import { baseUrlSourceLabel, formatMessage } from '@/i18n'
+import { useLocale } from '@/test/helpers'
+
+// 错误描述符按当前语言渲染后断言：固定为简体中文
+beforeEach(() => {
+  useLocale('zh-CN')
+})
 
 /**
  * 业务 Base URL 解析：手动 → Operation / Path Item / 全局 servers → origin + 部署前缀 → origin。
@@ -76,17 +82,17 @@ describe('服务器变量与相对地址', () => {
 
   it('变量缺少规范要求的 default → 视为无效声明报错，不擅自选择枚举值或其他服务器', () => {
     const spec = { ...ctx().spec!, servers: [{ url: 'https://{host}/v1', variables: {} }] }
-    expect(resolveAutomaticBaseUrl(ctx({ spec })).error).toMatch(/未定义默认值：host/)
+    expect(formatMessage(resolveAutomaticBaseUrl(ctx({ spec })).error)).toMatch(/未定义默认值：host/)
     const enumOnly = { ...ctx().spec!, servers: [{ url: 'https://{env}.example.com', variables: { env: { enum: ['staging', 'prod'] } } }, { url: '/second' }] }
     const r = resolveAutomaticBaseUrl(ctx({ spec: enumOnly }))
     expect(r.url).toBe('')
-    expect(r.error).toMatch(/未声明 default.*env/)
+    expect(formatMessage(r.error)).toMatch(/未声明 default.*env/)
   })
 
   it('拒绝嵌入用户名 / 密码的地址（手动 Base URL 与 servers 均适用）', () => {
-    expect(resolveManualBaseUrl('http://user:pass@h/base', ORIGIN)?.error).toMatch(/Base URL 无效/)
+    expect(formatMessage(resolveManualBaseUrl('http://user:pass@h/base', ORIGIN)?.error)).toMatch(/Base URL 无效/)
     const spec = { ...ctx().spec!, servers: [{ url: 'https://user:pass@api.example.com/v3' }] }
-    expect(resolveAutomaticBaseUrl(ctx({ spec })).error).toMatch(/http\(s\) 地址/)
+    expect(formatMessage(resolveAutomaticBaseUrl(ctx({ spec })).error)).toMatch(/http\(s\) 地址/)
   })
 
   it('根相对服务器地址按文档来源的 origin 解析（不拼接部署前缀）', () => {
@@ -118,17 +124,17 @@ describe('服务器变量与相对地址', () => {
     const sourced = { 'x-yao-api-source': { name: '用户服务', url: 'http://user-svc:8001/openapi.json' } }
     const blocked = resolveAutomaticBaseUrl(ctx({ spec, pathItem: sourced }))
     expect(blocked.url).toBe('')
-    expect(blocked.error).toMatch(/未声明 servers.*手动设置 Base URL/)
+    expect(formatMessage(blocked.error)).toMatch(/未声明 servers.*手动设置 Base URL/)
     const emptyServers = resolveAutomaticBaseUrl(ctx({ spec, pathItem: { ...sourced, servers: [] } }))
     expect(emptyServers.url).toBe('')
-    expect(emptyServers.error).toMatch(/手动设置 Base URL/)
+    expect(formatMessage(emptyServers.error)).toMatch(/手动设置 Base URL/)
     // 主文档自身的接口仍可使用全局 servers
     expect(resolveAutomaticBaseUrl(ctx({ spec })).url).toBe('https://example.com/primary')
   })
 
   it('resolveServerUrl：拒绝查询参数 / 片段与无法解析的地址', () => {
-    expect(resolveServerUrl('/v1?x=1', 'https://example.com/openapi.json').error).toMatch(/查询参数/)
-    expect(resolveServerUrl('http://', 'https://example.com/openapi.json').error).toMatch(/无法解析/)
+    expect(formatMessage(resolveServerUrl('/v1?x=1', 'https://example.com/openapi.json').error)).toMatch(/查询参数/)
+    expect(formatMessage(resolveServerUrl('http://', 'https://example.com/openapi.json').error)).toMatch(/无法解析/)
     expect(resolveServerUrl('/ok', 'https://example.com/openapi.json').url).toBe('https://example.com/ok')
   })
 })
@@ -148,11 +154,11 @@ describe('手动 Base URL', () => {
   })
 
   it('非法地址明确报错：非 http(s) 协议、缺少协议、含查询参数 / 片段', () => {
-    expect(resolveManualBaseUrl('javascript:alert(1)', ORIGIN)?.error).toMatch(/仅支持 http/)
-    expect(resolveManualBaseUrl('file:///etc/passwd', ORIGIN)?.error).toMatch(/仅支持 http/)
-    expect(resolveManualBaseUrl('localhost:9000/custom', ORIGIN)?.error).toMatch(/完整地址/)
-    expect(resolveManualBaseUrl('http://h/base?x=1', ORIGIN)?.error).toMatch(/Base URL 无效/)
-    expect(resolveManualBaseUrl('http://h/base#frag', ORIGIN)?.error).toMatch(/Base URL 无效/)
+    expect(formatMessage(resolveManualBaseUrl('javascript:alert(1)', ORIGIN)?.error)).toMatch(/仅支持 http/)
+    expect(formatMessage(resolveManualBaseUrl('file:///etc/passwd', ORIGIN)?.error)).toMatch(/仅支持 http/)
+    expect(formatMessage(resolveManualBaseUrl('localhost:9000/custom', ORIGIN)?.error)).toMatch(/完整地址/)
+    expect(formatMessage(resolveManualBaseUrl('http://h/base?x=1', ORIGIN)?.error)).toMatch(/Base URL 无效/)
+    expect(formatMessage(resolveManualBaseUrl('http://h/base#frag', ORIGIN)?.error)).toMatch(/Base URL 无效/)
   })
 })
 

@@ -65,6 +65,14 @@ export interface MessageDescriptor {
 /** 非 Vue 模块（store / api / utils）使用的翻译函数：与组件共享同一全局实例 */
 export const translate: Translate = (key, params) => (params ? i18n.global.t(key, params) : i18n.global.t(key))
 
+/**
+ * 固定语言的翻译函数：供导出等一次性生成流程在启动时锁定语言，
+ * 避免异步生成过程中用户切换语言造成同一文档中英混排。
+ */
+export function translatorFor(locale: LocaleCode): Translate {
+  return (key, params) => i18n.global.t(key, params ?? {}, { locale })
+}
+
 /** 把描述符翻译为文本（用于延迟到渲染时翻译的状态，如登录错误、加载失败原因） */
 export function formatMessage(descriptor: MessageDescriptor | null | undefined): string {
   return descriptor ? translate(descriptor.key, descriptor.params) : ''
@@ -105,5 +113,14 @@ export function useI18n(): { t: Translate; locale: ComputedRef<LocaleCode> } {
 
 export type { LocaleCode }
 export { LOCALES, SUPPORTED_LOCALES, isLocaleCode } from './locale'
-// 渲染时翻译的显示名辅助（labels.ts 仅在函数体内使用 translate，循环引用安全）
-export { groupDisplayName } from './labels'
+// 渲染时翻译的显示辅助（labels.ts 仅在函数体内使用 translate，循环引用安全）
+export {
+  baseUrlSourceLabel,
+  constraintLabel,
+  constraintMessageKey,
+  constraintTag,
+  descriptorTag,
+  groupDisplayName,
+  tagText,
+  type Tag
+} from './labels'

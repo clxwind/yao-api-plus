@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   RedirectBlockedError,
+  RequestError,
   buildTryUrl,
   buildRequestHeaders,
   isAbortError,
   isCrossOrigin,
+  isRequestError,
   isSensitiveHeader,
   mergeHeaders,
   sendRequest,
   validateRequestUrl
 } from './request'
+import { formatMessage } from '@/i18n'
+import { useLocale } from '@/test/helpers'
 
 const INPUT = { method: 'post' as const, baseUrl: 'http://a.test', path: '/api/v1/users', pathParams: {}, queryParams: { token: 't' }, headers: { 'X-Api-Key': 'k' }, body: '{"secret":1}' }
 const fetchReturning = (response: unknown) => {
@@ -39,10 +43,19 @@ describe('sendRequest（fetch，禁止自动跟随重定向）', () => {
   it('目标返回重定向（opaqueredirect）→ 明确提示并阻止，不发送下一跳、不重试', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ type: 'opaqueredirect', status: 0, statusText: '', headers: new Headers() })
     vi.stubGlobal('fetch', fetchMock)
-    await expect(sendRequest(INPUT)).rejects.toBeInstanceOf(RedirectBlockedError)
-    await expect(sendRequest(INPUT)).rejects.toThrow(/已阻止自动跟随/)
-    // 每次调用只发送一次原请求，没有任何发往下一跳的请求
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const err = await sendRequest(INPUT).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(RedirectBlockedError)
+    // 错误携带语言无关的描述符；文案按当前语言渲染
+    expect((err as RedirectBlockedError).descriptor).toEqual({
+      key: 'request.error.redirectBlocked',
+      params: { url: 'http://a.test/api/v1/users?token=t' }
+    })
+    useLocale('zh-CN')
+    expect(formatMessage((err as RedirectBlockedError).descriptor)).toMatch(/已阻止自动跟随/)
+    useLocale('en-US')
+    expect(formatMessage((err as RedirectBlockedError).descriptor)).toMatch(/automatic following is blocked/)
+    // 只发送一次原请求，没有任何发往下一跳的请求
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls.every(([u]) => u === 'http://a.test/api/v1/users?token=t')).toBe(true)
   })
 
@@ -78,17 +91,26 @@ describe('sendRequest（fetch，禁止自动跟随重定向）', () => {
 
   it('GET / HEAD 实际携带请求体 → 发送前明确提示（非网络错误），不发起请求', async () => {
     const fetchMock = fetchReturning(new Response('{}'))
-    await expect(sendRequest({ ...INPUT, method: 'get', body: '{"a":1}' })).rejects.toThrow(/GET \/ HEAD 请求携带请求体/)
-    await expect(sendRequest({ ...INPUT, method: 'head', body: new FormData() })).rejects.toThrow(/GET \/ HEAD/)
+    useLocale('zh-CN')
+    const err = await sendRequest({ ...INPUT, method: 'get', body: '{"a":1}' }).catch((e: unknown) => e)
+    expect(isRequestError(err)).toBe(true)
+    expect((err as RequestError).descriptor).toEqual({ key: 'request.error.bodyOnGetHead' })
+    expect(formatMessage((err as RequestError).descriptor)).toMatch(/GET \/ HEAD 请求携带请求体/)
+    expect(isRequestError(await sendRequest({ ...INPUT, method: 'head', body: new FormData() }).catch((e: unknown) => e))).toBe(true)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('网络错误：统一提示且不透出底层异常细节；用户取消（AbortError）原样抛出', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    await expect(sendRequest(INPUT)).rejects.toThrow(/网络错误.*CORS.*CSP/)
+    const err = await sendRequest(INPUT).catch((e: unknown) => e)
+    expect(isRequestError(err)).toBe(true)
+    // 描述符不包含底层异常消息，仅含目标地址；文案按语言渲染
+    expect((err as RequestError).descriptor).toEqual({ key: 'request.error.network', params: { url: 'http://a.test/api/v1/users?token=t' } })
+    expect(formatMessage((err as RequestError).descriptor)).toMatch(/网络错误.*CORS.*CSP/)
+    expect(formatMessage((err as RequestError).descriptor)).not.toContain('Failed to fetch')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new DOMException('Aborted', 'AbortError')))
-    const err = await sendRequest(INPUT).catch((e) => e)
-    expect(isAbortError(err)).toBe(true)
+    const aborted = await sendRequest(INPUT).catch((e) => e)
+    expect(isAbortError(aborted)).toBe(true)
   })
 })
 
@@ -165,11 +187,13 @@ describe('buildTryUrl（预览与发送共用）', () => {
 
 describe('请求地址安全校验', () => {
   it('仅接受 http / https，拒绝 javascript: / file: 与无法解析的地址', () => {
+    useLocale('zh-CN')
     expect(validateRequestUrl('https://h/x')).toBeNull()
     expect(validateRequestUrl('http://h:8000/x?y=1')).toBeNull()
-    expect(validateRequestUrl('javascript:alert(1)')).toMatch(/仅支持 http/)
-    expect(validateRequestUrl('file:///etc/passwd')).toMatch(/仅支持 http/)
-    expect(validateRequestUrl('localhost:9000/custom')).toMatch(/仅支持 http/)
+    expect(validateRequestUrl('javascript:alert(1)')).toEqual({ key: 'request.error.invalidUrl', params: { url: 'javascript:alert(1)' } })
+    expect(formatMessage(validateRequestUrl('javascript:alert(1)'))).toMatch(/仅支持 http/)
+    expect(formatMessage(validateRequestUrl('file:///etc/passwd'))).toMatch(/仅支持 http/)
+    expect(formatMessage(validateRequestUrl('localhost:9000/custom'))).toMatch(/仅支持 http/)
   })
 
   it('跨源判断基于最终 URL 的协议 / 主机 / 端口', () => {

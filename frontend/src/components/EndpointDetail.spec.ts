@@ -14,6 +14,8 @@ import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import type { Endpoint, OpenAPISpec } from '@/types/openapi'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
+import { useLocale } from '@/test/helpers'
+import { setLocale } from '@/i18n'
 
 const demo = demoJson as unknown as OpenAPISpec
 const ORIGIN = window.location.origin
@@ -48,6 +50,7 @@ function curlText(wrapper: DetailWrapper): string {
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
+  useLocale('zh-CN') // 组件文案按当前语言渲染
 })
 
 afterEach(() => {
@@ -104,5 +107,96 @@ describe('EndpointDetail · Script 请求地址', () => {
     expect(curlText(a.wrapper)).toContain(`${ORIGIN}/only-a/schema-tests/params/echo`)
     expect(curlText(b.wrapper)).toContain(`${ORIGIN}/schema-tests/params/echo`)
     expect(curlText(b.wrapper)).not.toContain('/only-a')
+  })
+})
+
+describe('EndpointDetail · 界面语言', () => {
+  function endpointOf(path: string, method: 'get' | 'post' | 'put' = 'get'): Endpoint {
+    const op = (demo.paths[path] as Record<string, never>)[method] as Endpoint['operation']
+    return { id: `${method.toUpperCase()} ${path}`, method, path, summary: path, operation: op, tag: '测试', order: 1 }
+  }
+
+  async function mountEndpoint(endpoint: Endpoint) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const doc = useDocStore()
+    doc.spec = demo
+    const wrapper = mount(EndpointDetail, { props: { endpoint }, global: { plugins: [ElementPlus, pinia] } })
+    await wrapper.vm.$nextTick()
+    return wrapper
+  }
+
+  it('页签、参数分组、表头与请求体标题随语言切换；业务描述与参数名原样', async () => {
+    const wrapper = await mountEndpoint(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    const tabs = () => wrapper.findAll('.detail-tabs > .el-tabs__header .el-tabs__item').map((t) => t.text().trim())
+    // 区块标题带计数（如「Path 参数1」），断言时去掉末尾计数
+    const secTitles = () => wrapper.findAll('.sec-title').map((s) => s.text().replace(/\d+$/, '').trim())
+    expect(tabs()).toEqual(['文档', '调试', 'Open', 'Script'])
+    expect(secTitles()).toContain('Path 参数')
+    expect(wrapper.find('.sft-head').text()).toContain('参数名称')
+    expect(wrapper.text()).toContain('请求体')
+    const nameBefore = wrapper.find('.sft-name-text').text()
+
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(tabs()).toEqual(['Docs', 'Debugger', 'Open', 'Script'])
+    expect(secTitles()).toContain('Path Params')
+    expect(wrapper.find('.sft-head').text()).toContain('Required')
+    expect(wrapper.find('.sft-head').text()).toContain('Nullable')
+    expect(wrapper.text()).toContain('Request Body')
+    // 业务内容（参数名 / 描述）不翻译，接口标签页 key 不变
+    expect(wrapper.find('.sft-name-text').text()).toBe(nameBefore)
+    expect(wrapper.find('.detail-path').text()).toBe('/schema-tests/params/all/{resource_id}')
+    // 「Open」页签的复制按钮
+    wrapper.findAll('.detail-tabs > .el-tabs__header .el-tabs__item')[2].trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.code-head .el-button').text()).toBe('Copy')
+    useLocale('zh-CN')
+    wrapper.unmount()
+  })
+
+  it('响应状态 / 响应参数区块文案随语言切换，业务响应描述原样', async () => {
+    const wrapper = await mountEndpoint(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    // 文档页内层标签（Script 页签也使用 .detail-inner-tabs，因此取第一个）
+    const innerTabs = () => wrapper.findAll('.detail-inner-tabs')[0].findAll('.el-tabs__header .el-tabs__item').map((t) => t.text().trim())
+    expect(innerTabs()).toEqual(['请求参数', '响应状态', '响应参数'])
+    const descBefore = wrapper.find('.stable-row .sdesc').text()
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(innerTabs()).toEqual(['Request', 'Responses', 'Response Schema'])
+    expect(wrapper.find('.stable-head').text()).toContain('Status')
+    expect(wrapper.find('.stable-head').text()).toContain('Headers')
+    // 业务描述不翻译
+    expect(wrapper.find('.stable-row .sdesc').text()).toBe(descBefore)
+    useLocale('zh-CN')
+    wrapper.unmount()
+  })
+
+  it('Schema 字段树展开状态在切换语言后保持；约束 / 必填 / 可空文案随之更新', async () => {
+    const wrapper = await mountEndpoint(endpointOf('/schema-tests/nesting/employee', 'post'))
+    // 默认展开根下一层；再手动展开一个可展开的嵌套行
+    const toggles = wrapper.findAll('.sft-toggle')
+    expect(toggles.length).toBeGreaterThan(0)
+    await toggles[toggles.length - 1].trigger('click')
+    await wrapper.vm.$nextTick()
+    const rowsBefore = wrapper.findAll('.sft-row').length
+    const openBefore = wrapper.findAll('.sft-toggle.open').length
+    expect(rowsBefore).toBeGreaterThan(1)
+
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    // 组件实例未重建：行数、展开状态完全一致
+    expect(wrapper.findAll('.sft-row').length).toBe(rowsBefore)
+    expect(wrapper.findAll('.sft-toggle.open').length).toBe(openBefore)
+    expect(wrapper.find('.sft-head').text()).toContain('Required')
+    const headerCols = wrapper.find('.sft-head').text()
+    expect(headerCols).toContain('Name')
+    expect(headerCols).toContain('Default')
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.sft-row').length).toBe(rowsBefore)
+    expect(wrapper.findAll('.sft-toggle.open').length).toBe(openBefore)
+    expect(wrapper.find('.sft-head').text()).toContain('必填')
+    wrapper.unmount()
   })
 })

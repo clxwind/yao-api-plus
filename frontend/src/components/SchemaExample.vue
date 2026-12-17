@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { CopyDocument } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { formatMessage, useI18n, type MessageDescriptor } from '@/i18n'
 
 /**
  * 可复制的示例展示（JSON 轻量语法高亮，零依赖）。
@@ -11,18 +12,16 @@ import { ElMessage } from 'element-plus'
  * - source：declared（OpenAPI 显式 example/examples）| generated（由 schema 自动生成，未校验）| none（无法生成）
  *   前两者为中性展示；仅 none（生成失败/无法解析）使用提示样式；
  * - 复制的是原始文本，而非带格式的 HTML。
+ * - 无法生成的原因以消息描述符传入，按当前语言渲染。
  */
-const props = withDefaults(
-  defineProps<{
-    title?: string
-    /** 文本；空字符串表示无示例 */
-    text: string
-    source: 'declared' | 'generated' | 'none'
-    /** 无法生成的原因（source=none 时展示） */
-    reason?: string
-  }>(),
-  { title: '示例', reason: '' }
-)
+const props = defineProps<{
+  title?: string
+  /** 文本；空字符串表示无示例 */
+  text: string
+  source: 'declared' | 'generated' | 'none'
+  /** 无法生成的原因（source=none 时展示，语言无关的描述符） */
+  reason?: MessageDescriptor | null
+}>()
 
 type TokenType = 'key' | 'str' | 'num' | 'bool' | 'null' | 'punct'
 interface Token {
@@ -83,17 +82,22 @@ function tokenize(text: string): Token[] | null {
 const tokens = computed<Token[] | null>(() => tokenize(props.text))
 const isJson = computed(() => tokens.value !== null)
 
+const { t } = useI18n()
 const sourceLabel = computed(() =>
-  props.source === 'declared' ? 'OpenAPI 声明' : props.source === 'generated' ? '自动生成 · 未校验' : ''
+  props.source === 'declared' ? t('example.source.declared') : props.source === 'generated' ? t('example.source.generated') : ''
 )
+const emptyText = computed(() => {
+  if (!props.reason) return t('example.empty')
+  return t('example.emptyWithReason', { reason: formatMessage(props.reason) })
+})
 
 async function copy(): Promise<void> {
   if (!props.text) return
   try {
     await navigator.clipboard.writeText(props.text)
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.success(t('common.copied'))
   } catch {
-    ElMessage.error('复制失败，请手动选择复制')
+    ElMessage.error(t('common.copyFailed'))
   }
 }
 </script>
@@ -101,14 +105,12 @@ async function copy(): Promise<void> {
 <template>
   <div class="sx">
     <div class="sx-head">
-      <span class="sx-title">{{ title }}</span>
+      <span class="sx-title">{{ title ?? t('example.defaultTitle') }}</span>
       <span v-if="sourceLabel" class="sx-source" :class="source">{{ sourceLabel }}</span>
-      <el-button v-if="text" size="small" text :icon="CopyDocument" class="sx-copy" @click="copy">复制</el-button>
+      <el-button v-if="text" size="small" text :icon="CopyDocument" class="sx-copy" @click="copy">{{ t('common.copy') }}</el-button>
     </div>
-    <pre v-if="text" class="sx-body"><template v-if="isJson"><span v-for="(t, i) in tokens" :key="i" class="tok" :class="`tok-${t.type}`">{{ t.value }}</span></template><template v-else>{{ text }}</template></pre>
-    <div v-else class="sx-empty" :class="{ warn: source === 'none' }">
-      无法生成示例<template v-if="reason">：{{ reason }}</template>
-    </div>
+    <pre v-if="text" class="sx-body"><template v-if="isJson"><span v-for="(tok, i) in tokens" :key="i" class="tok" :class="`tok-${tok.type}`">{{ tok.value }}</span></template><template v-else>{{ text }}</template></pre>
+    <div v-else class="sx-empty" :class="{ warn: source === 'none' }">{{ emptyText }}</div>
   </div>
 </template>
 

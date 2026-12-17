@@ -4,7 +4,7 @@
  * 全局 Header 继承与覆盖（通过 mock sendRequest 检查实际发送内容）。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import TryItOut from './TryItOut.vue'
@@ -15,6 +15,8 @@ import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import type { Endpoint, OpenAPISpec } from '@/types/openapi'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
+import { useLocale } from '@/test/helpers'
+import { setLocale } from '@/i18n'
 
 vi.mock('@/api/request', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/request')>()
@@ -76,6 +78,7 @@ function mockOn(wrapper: TryWrapper): boolean {
 beforeEach(() => {
   sendMock.mockClear()
   localStorage.clear()
+  useLocale('zh-CN') // 组件文案按当前语言渲染
 })
 
 describe('TryItOut · 初始化策略', () => {
@@ -448,5 +451,90 @@ describe('TryItOut · 全局 Header 继承与覆盖', () => {
     await a.wrapper.vm.$nextTick()
     expect((formItem(a.wrapper, 'X-Trace').find('input').element as HTMLInputElement).value).toBe('only-a')
     expect((formItem(a.wrapper, 'resource_id').find('input').element as HTMLInputElement).value).toBe('1')
+  })
+})
+
+describe('TryItOut · 界面语言与请求状态', () => {
+  it('提示与辅助说明随语言切换；已填参数、模拟开关与响应不重置', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    // 未填写必填 path 参数 → 阻止发送并提示（中文）
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await wrapper.vm.$nextTick()
+    const errorText = () => (wrapper.find('.el-alert--error').exists() ? wrapper.find('.el-alert--error').text() : '')
+    expect(errorText()).toContain('路径参数未填写：resource_id')
+    expect(wrapper.find('.try-hint').text()).toContain('必填')
+    expect(wrapper.find('.try-tabs').text()).toContain('路径参数')
+
+    // 切换到英文：提示与页签随之更新，无页面刷新，输入状态保留
+    const reloadSpy = vi.spyOn(location, 'reload').mockImplementation(() => undefined as never)
+    await formItem(wrapper, 'resource_id').find('input').setValue('42')
+    wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', true)
+    await wrapper.vm.$nextTick()
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(reloadSpy).not.toHaveBeenCalled()
+    expect(errorText()).toContain('Path parameters not set: resource_id')
+    expect(wrapper.find('.try-tabs').text()).toContain('Path Params')
+    expect(wrapper.find('.try-bar .el-button--primary').text()).toBe('Send')
+    expect((formItem(wrapper, 'resource_id').find('input').element as HTMLInputElement).value).toBe('42')
+    expect(mockOn(wrapper)).toBe(true)
+
+    // 模拟发送得到响应后再次切换语言：响应展示保留（模拟响应有随机延时，需等待）
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.try-status').exists()).toBe(true))
+    expect(wrapper.find('.try-status').text()).toContain('200')
+    setLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.try-status').text()).toContain('200')
+    expect(wrapper.find('.try-sec-title').text()).toBe('响应头')
+    expect(wrapper.find('.try-bar .el-button--primary').text()).toBe('发送')
+    expect(errorText()).toBe('') // 已成功发送，错误提示清除
+    reloadSpy.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('请求进行中切换语言：原请求不被取消，响应按新语言正常展示', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/all/{resource_id}', 'post'))
+    let resolve!: (v: unknown) => void
+    sendMock.mockImplementationOnce(() => new Promise((r) => (resolve = r)) as never)
+    await formItem(wrapper, 'resource_id').find('input').setValue('7')
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(sendMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.try-bar .el-button--primary').classes()).toContain('is-loading')
+    const inputBefore = lastInput()
+
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    // 请求仍在进行中，未被切换语言中止或重复发送
+    expect(sendMock).toHaveBeenCalledTimes(1)
+    expect(lastInput()).toBe(inputBefore)
+
+    resolve({ status: 201, statusText: 'Created', headers: { 'content-type': 'application/json' }, data: { id: 7 }, durationMs: 12, mock: false })
+    await flushPromises()
+    expect(wrapper.find('.try-status').text()).toContain('201 Created')
+    expect(wrapper.find('.try-resp-body').text()).toContain('"id": 7')
+    expect(wrapper.find('.try-bar .el-button--primary').classes()).not.toContain('is-loading')
+    expect(wrapper.find('.try-sec-title').text()).toBe('Response Headers')
+    useLocale('zh-CN')
+    wrapper.unmount()
+  })
+
+  it('CSP 白名单外的跨源请求提示按语言渲染，不发送请求', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    await wrapper.find('.try-base input').setValue('https://other.example.com')
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await wrapper.vm.$nextTick()
+    const errorText = () => (wrapper.find('.el-alert--error').exists() ? wrapper.find('.el-alert--error').text() : '')
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(errorText()).toContain('CSP 白名单')
+    expect(wrapper.find('.el-alert--info').text()).toContain('不同源')
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(errorText()).toContain('not in the docs page CSP allow-list')
+    expect(wrapper.find('.try-resolved .el-tag').text()).toBe('Manual')
+    useLocale('zh-CN')
+    wrapper.unmount()
   })
 })

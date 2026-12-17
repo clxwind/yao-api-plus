@@ -22,6 +22,11 @@
   gap: 8px;
   align-items: start;
 }
+/* 英文表头更长（Required / Nullable / Default），适当放宽后三列 */
+.sft-head:lang(en),
+.sft-row:lang(en) {
+  grid-template-columns: minmax(130px, 1.3fr) minmax(150px, 1.5fr) 72px 72px 100px minmax(180px, 2.2fr);
+}
 .sft-head {
   padding: 8px 12px;
   background: var(--yaodoc-bg);

@@ -8,18 +8,19 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
 import SchemaExample from './SchemaExample.vue'
+import { appPlugins, useLocale } from '@/test/helpers'
+import { setLocale, type MessageDescriptor } from '@/i18n'
 
 interface ExampleProps {
   title?: string
   text: string
   source: 'declared' | 'generated' | 'none'
-  reason?: string
+  reason?: MessageDescriptor | null
 }
 
 function mountExample(props: ExampleProps) {
-  return mount(SchemaExample, { props, global: { plugins: [ElementPlus] } })
+  return mount(SchemaExample, { props, global: appPlugins() })
 }
 
 /** 递归构造深层嵌套 JSON，用于验证多行渲染 */
@@ -33,6 +34,7 @@ describe('SchemaExample', () => {
   beforeEach(() => {
     writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    useLocale('zh-CN')
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -103,7 +105,7 @@ describe('SchemaExample', () => {
   })
 
   it('无法生成示例（警告色）并显示原因；不显示复制按钮与来源标记', () => {
-    const w = mountExample({ text: '', source: 'none', reason: 'Schema 无类型约束（any），无可靠示例' })
+    const w = mountExample({ text: '', source: 'none', reason: { key: 'example.unavailable.untyped' } })
     expect(w.find('.sx-empty').text()).toBe('无法生成示例：Schema 无类型约束（any），无可靠示例')
     expect(w.find('.sx-empty').classes()).toContain('warn')
     expect(w.find('.sx-copy').exists()).toBe(false)
@@ -115,5 +117,21 @@ describe('SchemaExample', () => {
     expect(w.find('.sx-body').text()).toBe('hello <b>world</b>\nline2')
     expect(w.find('.tok').exists()).toBe(false)
     expect(w.find('b').exists()).toBe(false)
+  })
+
+  it('来源标记、按钮与空态原因随语言切换', async () => {
+    const w = mountExample({ text: '{"a":1}', source: 'generated' })
+    expect(w.find('.sx-source').text()).toBe('自动生成 · 未校验')
+    expect(w.find('.sx-copy').text()).toBe('复制')
+    setLocale('en-US')
+    await w.vm.$nextTick()
+    expect(w.find('.sx-source').text()).toBe('Auto-generated · unvalidated')
+    expect(w.find('.sx-copy').text()).toBe('Copy')
+    expect(w.find('.sx-title').text()).toBe('Example')
+    w.unmount()
+    const e = mountExample({ text: '', source: 'none', reason: { key: 'example.unavailable.no-schema' } })
+    expect(e.find('.sx-empty').text()).toBe('Unable to generate an example: No Schema declared')
+    e.unmount()
+    useLocale('zh-CN')
   })
 })

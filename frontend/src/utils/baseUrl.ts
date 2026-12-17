@@ -1,4 +1,5 @@
 import type { OpenAPISpec, OperationObject, PathItemObject, ServerObject } from '@/types/openapi'
+import type { MessageDescriptor } from '@/i18n'
 
 // 业务请求 Base URL 解析。
 //
@@ -12,6 +13,9 @@ import type { OpenAPISpec, OperationObject, PathItemObject, ServerObject } from 
 //
 // 解析优先级：手动 → Operation servers → Path Item servers → 全局 servers → origin + 部署前缀 → origin。
 // 服务器地址中的变量按默认值替换；相对地址按「所属 OpenAPI 文档的来源」解析，而不是文档页面地址。
+//
+// 本模块不依赖界面语言：解析结果中的错误以消息描述符（MessageDescriptor，键 baseUrl.error.*）返回，
+// 由界面按当前语言渲染；来源名称的翻译见 i18n/labels.ts 的 baseUrlSourceLabel。
 
 export type BaseUrlSource = 'manual' | 'operation' | 'path-item' | 'spec' | 'root-path' | 'origin'
 
@@ -21,8 +25,8 @@ export interface ResolvedBaseUrl {
   source: BaseUrlSource
   /** 服务器地址原始声明（来自 servers 时） */
   raw?: string
-  /** 无法解析时的错误提示（阻止发送） */
-  error?: string
+  /** 无法解析时的错误描述符（阻止发送），由界面按语言渲染 */
+  error?: MessageDescriptor
 }
 
 export interface BaseUrlContext {
@@ -35,19 +39,6 @@ export interface BaseUrlContext {
   rootPath: string
   /** 宿主 OpenAPI 文档地址（config.openapi_url），可缺省 */
   openapiUrl?: string | null
-}
-
-const SOURCE_LABELS: Record<BaseUrlSource, string> = {
-  manual: '手动设置',
-  operation: '接口级 servers',
-  'path-item': '路径级 servers',
-  spec: '全局 servers',
-  'root-path': '部署前缀回退',
-  origin: '当前站点'
-}
-
-export function baseUrlSourceLabel(source: BaseUrlSource): string {
-  return SOURCE_LABELS[source]
 }
 
 /** 仅接受 http / https 目标；拒绝 javascript:、file: 等非 HTTP(S) 协议 */
@@ -78,7 +69,7 @@ function normalizeBase(url: string): string | null {
  * 替换服务器地址中的 {variable}：按 OpenAPI 规范使用 variables[name].default（规范要求必须提供）；
  * 缺少 default 时视为无效声明并报错，不擅自选择其他服务器或枚举值。
  */
-export function substituteServerVariables(server: ServerObject): { url: string; error?: string } {
+export function substituteServerVariables(server: ServerObject): { url: string; error?: MessageDescriptor } {
   const vars = server.variables ?? {}
   const missing: string[] = []
   const noDefault: string[] = []
@@ -90,8 +81,8 @@ export function substituteServerVariables(server: ServerObject): { url: string; 
     return whole
   })
   if (missing.length) {
-    if (noDefault.length) return { url: '', error: `服务器地址变量未声明 default（OpenAPI 规范要求）：${noDefault.join(', ')}` }
-    return { url: '', error: `服务器地址变量未定义默认值：${missing.join(', ')}` }
+    if (noDefault.length) return { url: '', error: { key: 'baseUrl.error.variableNoDefault', params: { names: noDefault.join(', ') } } }
+    return { url: '', error: { key: 'baseUrl.error.variableMissingDefault', params: { names: missing.join(', ') } } }
   }
   return { url }
 }
@@ -121,17 +112,17 @@ export function resolveSpecSourceUrl(ctx: BaseUrlContext): string {
  * - 以 "/" 开头的根相对地址按文档来源的 origin 解析（不再拼接部署前缀）；
  * - 其他相对地址按文档来源地址（目录）解析。
  */
-export function resolveServerUrl(serverUrl: string, specSourceUrl: string): { url: string; error?: string } {
+export function resolveServerUrl(serverUrl: string, specSourceUrl: string): { url: string; error?: MessageDescriptor } {
   let absolute: string
   try {
     const source = new URL(specSourceUrl)
     absolute = serverUrl.startsWith('/') ? new URL(serverUrl, source.origin).toString() : new URL(serverUrl, source).toString()
   } catch {
-    return { url: '', error: `服务器地址无法解析：${serverUrl}` }
+    return { url: '', error: { key: 'baseUrl.error.unresolvable', params: { url: serverUrl } } }
   }
   const normalized = normalizeBase(absolute)
   if (normalized === null) {
-    return { url: '', error: `服务器地址必须是 http(s) 地址且不含查询参数 / 片段：${serverUrl}` }
+    return { url: '', error: { key: 'baseUrl.error.notHttpBase', params: { url: serverUrl } } }
   }
   return { url: normalized }
 }
@@ -158,7 +149,7 @@ export function resolveAutomaticBaseUrl(ctx: BaseUrlContext): ResolvedBaseUrl {
     return {
       url: '',
       source: 'path-item',
-      error: `聚合服务「${aggregatedSource.name || aggregatedSource.url}」的接口未声明 servers，无法确定业务请求目标；请手动设置 Base URL`
+      error: { key: 'baseUrl.error.aggregatedNoServers', params: { name: aggregatedSource.name || aggregatedSource.url } }
     }
   }
   // 主文档：全局 servers
@@ -173,7 +164,9 @@ export function resolveAutomaticBaseUrl(ctx: BaseUrlContext): ResolvedBaseUrl {
   // OpenAPI 规范：未声明 servers 时文档以 "/" 为服务器地址；本工具在此基础上追加宿主部署前缀，
   // 使反向代理后的业务请求（如 /backend/api/v1/users）默认可达。挂载路径不参与。
   const base = normalizeBase(`${ctx.pageOrigin}${ctx.rootPath}/`)
-  if (base === null) return { url: '', source: 'origin', error: `无法确定业务请求基址：${ctx.pageOrigin}${ctx.rootPath}` }
+  if (base === null) {
+    return { url: '', source: 'origin', error: { key: 'baseUrl.error.originBase', params: { origin: `${ctx.pageOrigin}${ctx.rootPath}` } } }
+  }
   return { url: base, source: ctx.rootPath ? 'root-path' : 'origin' }
 }
 
@@ -192,10 +185,12 @@ export function resolveManualBaseUrl(input: string, pageOrigin: string): Resolve
   const normalized = normalizeBase(candidate)
   if (normalized === null) {
     const nonHttpScheme = /^(javascript|file|data|ftp|ws|wss|mailto|about|blob):/i.test(trimmed)
-    const hint = nonHttpScheme
-      ? '仅支持 http / https'
-      : '请输入完整地址（如 http://host:port/base）或以 / 开头的路径'
-    return { url: '', source: 'manual', raw: trimmed, error: `Base URL 无效：${hint}：${trimmed}` }
+    return {
+      url: '',
+      source: 'manual',
+      raw: trimmed,
+      error: { key: nonHttpScheme ? 'baseUrl.error.manualNonHttp' : 'baseUrl.error.manualInvalid', params: { url: trimmed } }
+    }
   }
   return { url: normalized, source: 'manual', raw: trimmed }
 }

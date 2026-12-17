@@ -4,6 +4,7 @@ import type {
   ReferenceObject,
   SchemaObject
 } from '@/types/openapi'
+import type { MessageDescriptor } from '@/i18n'
 import { displayTypeText, resolveSchema, isUntypedSchema, extractPrimitiveTypes } from './schema-parse'
 
 // schema 展示辅助：处理 $ref 与 OpenAPI 3.0 / 3.1 的可空写法。
@@ -55,16 +56,13 @@ export type ExampleGeneration =
   | { status: 'ok'; value: unknown }
   | { status: 'unavailable'; reason: 'no-schema' | 'untyped' | 'unresolved-ref' | 'never' | 'no-branch' }
 
-const UNAVAILABLE_TEXT: Record<Exclude<ExampleGeneration, { status: 'ok' }>['reason'], string> = {
-  'no-schema': '未声明 Schema',
-  untyped: 'Schema 无类型约束（any），无可靠示例',
-  'unresolved-ref': '引用无法解析',
-  never: 'Schema 不允许任何值',
-  'no-branch': '组合分支均无法生成示例'
-}
+export type ExampleUnavailableReason = Exclude<ExampleGeneration, { status: 'ok' }>['reason']
 
-export function exampleUnavailableText(reason: Exclude<ExampleGeneration, { status: 'ok' }>['reason']): string {
-  return UNAVAILABLE_TEXT[reason]
+/**
+ * 无法生成示例的原因描述符（语言无关）：消息键 `example.unavailable.{reason}`，由界面按当前语言渲染。
+ */
+export function exampleUnavailable(reason: ExampleUnavailableReason): MessageDescriptor {
+  return { key: `example.unavailable.${reason}` }
 }
 
 /**

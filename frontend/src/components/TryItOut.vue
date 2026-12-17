@@ -12,11 +12,13 @@ import {
   mergeHeaders,
   isAbortError,
   isCrossOrigin,
+  isRequestError,
   isSensitiveHeader,
   validateRequestUrl,
   type TryResponse
 } from '@/api/request'
-import { baseUrlSourceLabel, resolveAutomaticBaseUrl, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
+import { describeFetchError } from '@/api/openapi'
+import { resolveAutomaticBaseUrl, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
 import { isRef, generateExample } from '@/utils/schema'
 import {
   buildFieldNode,
@@ -29,10 +31,18 @@ import {
 } from '@/utils/schema-parse'
 import type { FieldNode, ResolvedParameter } from '@/utils/schema-parse'
 import type { Endpoint, ParameterLocation, SchemaObject } from '@/types/openapi'
+import {
+  baseUrlSourceLabel,
+  constraintLabel,
+  formatMessage,
+  useI18n,
+  type MessageDescriptor
+} from '@/i18n'
 
 const props = defineProps<{ endpoint: Endpoint }>()
 const doc = useDocStore()
 const globalParams = useGlobalParamsStore()
+const { t, locale } = useI18n()
 
 type BodyMode = 'none' | 'form-data' | 'x-www-form-urlencoded' | 'raw' | 'binary'
 type RawType = 'text' | 'javascript' | 'json' | 'html' | 'xml'
@@ -77,21 +87,22 @@ function buildRow(p: ResolvedParameter, globalHeaderNames: Set<string>): ParamRo
   const enumRaw = (p.unresolvable ? undefined : node.enumValues) ?? []
   const enumValues = enumRaw.map((v) => (v === null ? 'null' : String(v)))
   const kind = controlKindOf(node, enumValues)
-  const typeLabel = p.unresolvable ? '未知类型' : fieldTypeLabel(node)
+  const typeLabel = p.unresolvable ? t('try.unknownType') : fieldTypeLabel(node)
   const defaultText = fieldDefaultText(node)
   const hintParts = [typeLabel]
-  if (kind === 'enum' && enumValues.length) hintParts.push(`可选：${enumValues.join(' | ')}`)
-  if (defaultText) hintParts.push(`默认 ${defaultText}`)
-  hintParts.push(...fieldConstraintItems(node).filter((c) => !c.label.startsWith('枚举')).map((c) => c.label))
-  if (p.required) hintParts.push('必填')
+  if (kind === 'enum' && enumValues.length) hintParts.push(t('try.enumOptions', { values: enumValues.join(' | ') }))
+  if (defaultText) hintParts.push(t('try.defaultHint', { value: defaultText }))
+  // 枚举已在「可选」中列出，这里不再重复（按结构化类型判断，不依赖显示文案）
+  hintParts.push(...fieldConstraintItems(node).filter((c) => c.kind !== 'enum').map(constraintLabel))
+  if (p.required) hintParts.push(t('schema.required'))
   const sensitive = p.in === 'header' && isSensitive(p.name)
   const inheritsGlobal = p.in === 'header' && globalHeaderNames.has(p.name.toLowerCase())
   let placeholder: string
-  if (sensitive) placeholder = '未填写'
+  if (sensitive) placeholder = t('try.placeholderUnset')
   else if (p.description) placeholder = p.description
-  else if (kind === 'enum') placeholder = '请选择（可不填）'
-  else if (kind === 'boolean') placeholder = '未填写（可选 true / false）'
-  else placeholder = `请输入 ${typeLabel}`
+  else if (kind === 'enum') placeholder = t('try.placeholderEnum')
+  else if (kind === 'boolean') placeholder = t('try.placeholderBoolean')
+  else placeholder = t('try.placeholderType', { type: typeLabel })
   return {
     key: p.key,
     param: p,
@@ -147,6 +158,12 @@ function globalValueFor(name: string): GlobalRow | undefined {
   return g ? toGlobalRow(g, isSensitive(g.name)) : undefined
 }
 
+/** Header 行的全局继承提示（已覆盖 / 继承全局值 / 敏感值不回显） */
+function inheritText(local: string | undefined, sensitive: boolean, globalValue: string): string {
+  if (isSet(local)) return t('try.inheritOverridden')
+  return sensitive ? t('try.inheritGlobalSensitive') : t('try.inheritGlobal', { value: globalValue })
+}
+
 // ---- 表单状态（局部输入；留空 = 未填写） ----
 // 用户手动设置的 Base URL / 编辑后的请求路径与 Script 示例共享：
 // 由外层 EndpointDetail 持有的接口级状态经 v-model 传入，留空 Base URL 即恢复自动解析。
@@ -159,8 +176,11 @@ const requestPath = defineModel<string>('requestPath', { default: '' })
 const useMock = ref(false)
 const sending = ref(false)
 const response = ref<TryResponse | null>(null)
-const error = ref<string | null>(null)
-const warning = ref<string | null>(null)
+// 错误 / 警告保存语言无关的消息描述符，模板按当前语言渲染（切换语言后随之更新）
+const error = ref<MessageDescriptor | null>(null)
+const warning = ref<MessageDescriptor | null>(null)
+const errorText = computed(() => formatMessage(error.value))
+const warningText = computed(() => formatMessage(warning.value))
 
 const pathValues = reactive<Record<string, string>>({})
 const queryValues = reactive<Record<string, string>>({})
@@ -349,7 +369,7 @@ const crossOriginWarning = computed<string | null>(() => {
   try {
     const target = new URL(url)
     if (isCrossOrigin(url, pageOrigin)) {
-      return `目标服务 ${target.origin} 与文档站点不同源：请求将携带已填写的 Header 与全局认证参数发送到该域，请确认目标可信。`
+      return t('try.crossOriginWarning', { origin: target.origin })
     }
   } catch {
     /* 非法 URL 不提示 */
@@ -502,7 +522,7 @@ function formatBody(): void {
   try {
     bodyText.value = JSON.stringify(JSON.parse(bodyText.value), null, 2)
   } catch {
-    error.value = '请求体不是合法 JSON'
+    error.value = { key: 'try.invalidJson' }
   }
 }
 
@@ -520,12 +540,12 @@ async function onSend(): Promise<void> {
   // 必填 Path 参数未填写：不能发送带未替换占位符的 URL，阻止并提示
   const missing = missingRequired()
   if (missing.path.length) {
-    error.value = `路径参数未填写：${missing.path.map((r) => r.param.name).join(', ')}（必填，需填写后才能发送）`
+    error.value = { key: 'try.missingPathParam', params: { names: missing.path.map((r) => r.param.name).join(', ') } }
     return
   }
   // 其他必填参数未填写：仅提示，不阻止（便于测试服务端校验）
   warning.value = missing.other.length
-    ? `未填写的必填参数：${missing.other.map((r) => r.param.name).join(', ')}（仍将发送，可用于验证服务端校验）`
+    ? { key: 'try.missingOtherParams', params: { names: missing.other.map((r) => r.param.name).join(', ') } }
     : null
 
   activeController?.abort()
@@ -539,7 +559,7 @@ async function onSend(): Promise<void> {
   // Base URL / 最终地址校验：无效或无法解析时阻止发送，不静默发送到其他目标
   const base = effectiveBase.value
   if (base.error || !base.url) {
-    error.value = base.error ?? '无法确定业务请求的 Base URL'
+    error.value = base.error ?? { key: 'try.baseUrlUndetermined' }
     sending.value = false
     return
   }
@@ -566,16 +586,14 @@ async function onSend(): Promise<void> {
     // 文档页 CSP 仅放行同源与 allowed_connect_origins；未放行的源浏览器会直接拦截，提前给出明确提示
     const allowed = doc.config?.allowed_connect_origins ?? []
     if (!allowed.includes(targetOrigin)) {
-      error.value =
-        `目标源 ${targetOrigin} 未在文档页 CSP 白名单中，浏览器会拦截该请求（实际目标：${finalUrl}）。` +
-        '请在服务端 YaoDoc(allowed_connect_origins=[...]) 中放行该源，或改为同源目标。'
+      error.value = { key: 'try.cspBlocked', params: { origin: targetOrigin, url: finalUrl } }
       sending.value = false
       return
     }
     const confirmed = await ElMessageBox.confirm(
-      `请求将发送到其他源：${finalUrl}。将携带已填写的 Header、Query 与请求体（可能包含凭证），请确认目标可信。`,
-      '跨源请求确认',
-      { confirmButtonText: '继续发送', cancelButtonText: '取消', type: 'warning' }
+      t('try.crossOriginConfirm', { url: finalUrl }),
+      t('try.crossOriginTitle'),
+      { confirmButtonText: t('try.continueSend'), cancelButtonText: t('common.cancel'), type: 'warning' }
     )
       .then(() => true)
       .catch(() => false)
@@ -594,7 +612,8 @@ async function onSend(): Promise<void> {
   } catch (e) {
     if (isUnmounted || seq !== requestSeq) return
     if (isAbortError(e)) return
-    error.value = e instanceof Error ? e.message : String(e)
+    // 工具自身的错误（RequestError）携带描述符；其他错误按网络 / HTTP / 原始消息归类
+    error.value = isRequestError(e) ? e.descriptor : describeFetchError(e)
   } finally {
     if (!isUnmounted && seq === requestSeq) {
       sending.value = false
@@ -657,8 +676,8 @@ watch([bodyMode, rawType], () => {
   <el-card class="try-card" shadow="never">
     <template #header>
       <div class="try-head">
-        <span class="try-title">调试</span>
-        <span class="try-sub">Try It Out</span>
+        <span class="try-title">{{ t('try.title') }}</span>
+        <span class="try-sub">{{ t('try.subtitle') }}</span>
       </div>
     </template>
 
@@ -668,8 +687,8 @@ watch([bodyMode, rawType], () => {
       <el-input
         v-model="baseUrl"
         class="try-base"
-        :placeholder="automaticBase.url || 'Base URL（留空自动）'"
-        title="手动 Base URL 优先；留空则自动解析：接口 / 路径 / 全局 servers → origin + 部署前缀 → 当前站点"
+        :placeholder="automaticBase.url || t('try.baseUrlPlaceholder')"
+        :title="t('try.baseUrlTitle')"
         clearable
         size="default"
       />
@@ -678,21 +697,22 @@ watch([bodyMode, rawType], () => {
         v-model="useMock"
         class="try-mock"
         inline-prompt
-        active-text="模拟"
-        inactive-text="真实"
-        title="模拟响应：由 OpenAPI 响应 schema 合成示例，不发起真实请求"
+        :width="locale === 'en-US' ? 54 : 40"
+        :active-text="t('try.mock')"
+        :inactive-text="t('try.real')"
+        :title="t('try.mockTitle')"
       />
-      <el-button type="primary" :loading="sending" @click="onSend">发送</el-button>
+      <el-button type="primary" :loading="sending" @click="onSend">{{ t('try.send') }}</el-button>
     </div>
     <div class="try-resolved">
       <span class="try-verb">{{ endpoint.method.toUpperCase() }}</span>
-      <code>{{ resolvedUrl || effectiveBase.error || 'Base URL 无法解析' }}</code>
+      <code>{{ resolvedUrl || effectiveBase.error && formatMessage(effectiveBase.error) || t('try.baseUrlUnresolved') }}</code>
       <el-tag
         v-if="effectiveBase.url"
         size="small"
         effect="plain"
         :type="effectiveBase.source === 'manual' ? 'warning' : 'info'"
-        title="Base URL 来源（手动设置优先；留空自动解析）"
+        :title="t('try.baseUrlSourceTitle')"
       >
         {{ baseUrlSourceLabel(effectiveBase.source) }}
       </el-tag>
@@ -700,7 +720,7 @@ watch([bodyMode, rawType], () => {
 
     <el-tabs v-if="availableParamTabs.length" v-model="paramTab" class="try-tabs" type="border-card">
       <!-- 路径参数 -->
-      <el-tab-pane v-if="pathRows.length" label="路径参数" name="path">
+      <el-tab-pane v-if="pathRows.length" :label="t('try.tabs.path')" name="path">
         <el-form label-position="left" label-width="200px" class="try-form">
           <el-form-item v-for="r in pathRows" :key="`path-${r.key}`" :label="r.param.name" :required="r.param.required">
             <el-input v-model="pathValues[r.param.name]" size="small" :placeholder="r.placeholder" />
@@ -710,22 +730,22 @@ watch([bodyMode, rawType], () => {
       </el-tab-pane>
 
       <!-- 请求头：接口声明 + 仅全局配置的 Header；局部留空即继承全局 -->
-      <el-tab-pane v-if="headerRows.length || globalOnlyHeaderRows.length" label="请求头" name="header">
+      <el-tab-pane v-if="headerRows.length || globalOnlyHeaderRows.length" :label="t('try.tabs.header')" name="header">
         <el-form label-position="left" label-width="200px" class="try-form">
           <el-form-item v-for="r in headerRows" :key="`h-${r.key}`" :label="r.param.name" :required="r.param.required">
             <el-input v-model="headerValues[r.param.name]" size="small" :placeholder="r.placeholder" clearable />
             <div class="try-hint">
               <span>{{ r.hint }}</span>
               <span v-if="r.inheritsGlobal" class="try-inherit" :class="{ overridden: isSet(headerValues[r.param.name]) }">
-                {{ isSet(headerValues[r.param.name]) ? '已覆盖全局' : `继承全局${globalValueFor(r.param.name)?.sensitive ? '' : `：${globalValueFor(r.param.name)?.value}`}，输入可覆盖` }}
+                {{ inheritText(headerValues[r.param.name], globalValueFor(r.param.name)?.sensitive ?? false, globalValueFor(r.param.name)?.value ?? '') }}
               </span>
             </div>
           </el-form-item>
           <el-form-item v-for="g in globalOnlyHeaderRows" :key="`gh-${g.name}`" :label="g.name">
-            <el-input v-model="globalHeaderOverrides[g.name]" size="small" :placeholder="g.sensitive ? '继承全局（已设置），输入可覆盖' : `继承全局：${g.value}，输入可覆盖`" clearable />
+            <el-input v-model="globalHeaderOverrides[g.name]" size="small" :placeholder="g.sensitive ? t('try.inheritSensitive') : t('try.inheritGlobal', { value: g.value })" clearable />
             <div class="try-hint">
               <span class="try-inherit" :class="{ overridden: isSet(globalHeaderOverrides[g.name]) }">
-                {{ isSet(globalHeaderOverrides[g.name]) ? '已覆盖全局' : '全局 Header（接口未声明，随请求发送）' }}
+                {{ isSet(globalHeaderOverrides[g.name]) ? t('try.inheritOverridden') : t('try.globalHeaderNote') }}
               </span>
             </div>
           </el-form-item>
@@ -733,7 +753,7 @@ watch([bodyMode, rawType], () => {
       </el-tab-pane>
 
       <!-- 查询参数：接口声明 + 仅全局配置的 Query -->
-      <el-tab-pane v-if="queryRows.length || globalOnlyQueryRows.length" label="查询参数" name="query">
+      <el-tab-pane v-if="queryRows.length || globalOnlyQueryRows.length" :label="t('try.tabs.query')" name="query">
         <el-form label-position="left" label-width="200px" class="try-form">
           <el-form-item v-for="r in queryRows" :key="`q-${r.key}`" :label="r.param.name" :required="r.param.required">
             <el-select v-if="r.kind === 'enum'" v-model="queryValues[r.param.name]" size="small" clearable :placeholder="r.placeholder" class="try-control">
@@ -747,10 +767,10 @@ watch([bodyMode, rawType], () => {
             <div class="try-hint">{{ r.hint }}</div>
           </el-form-item>
           <el-form-item v-for="g in globalOnlyQueryRows" :key="`gq-${g.name}`" :label="g.name">
-            <el-input v-model="globalQueryOverrides[g.name]" size="small" :placeholder="`继承全局：${g.value}，输入可覆盖`" clearable />
+            <el-input v-model="globalQueryOverrides[g.name]" size="small" :placeholder="t('try.inheritGlobal', { value: g.value })" clearable />
             <div class="try-hint">
               <span class="try-inherit" :class="{ overridden: isSet(globalQueryOverrides[g.name]) }">
-                {{ isSet(globalQueryOverrides[g.name]) ? '已覆盖全局' : '全局 Query（接口未声明，随请求发送）' }}
+                {{ isSet(globalQueryOverrides[g.name]) ? t('try.inheritOverridden') : t('try.globalQueryNote') }}
               </span>
             </div>
           </el-form-item>
@@ -758,12 +778,12 @@ watch([bodyMode, rawType], () => {
       </el-tab-pane>
 
       <!-- Cookie 参数 -->
-      <el-tab-pane v-if="cookieRows.length" label="Cookie" name="cookie">
+      <el-tab-pane v-if="cookieRows.length" :label="t('try.tabs.cookie')" name="cookie">
         <el-alert
           class="try-cookie-note"
           type="info"
           :closable="false"
-          title="浏览器限制：脚本无法通过 XHR/fetch 自行设置 Cookie 请求头（Forbidden Header Name），此处填写的 Cookie 在浏览器中不会被发送。如需验证 Cookie，请在文档站点域下设置真实 Cookie，或使用 API 调试工具 / 后端代理。"
+          :title="t('try.cookieNote')"
         />
         <el-form label-position="left" label-width="200px" class="try-form">
           <el-form-item v-for="r in cookieRows" :key="`c-${r.key}`" :label="r.param.name" :required="r.param.required">
@@ -774,7 +794,7 @@ watch([bodyMode, rawType], () => {
       </el-tab-pane>
 
       <!-- 请求体 -->
-      <el-tab-pane v-if="hasBody" label="请求体" name="body">
+      <el-tab-pane v-if="hasBody" :label="t('try.tabs.body')" name="body">
         <div class="try-body-modes">
           <el-radio-group v-model="bodyMode" size="small">
             <el-radio-button value="none">none</el-radio-button>
@@ -795,9 +815,9 @@ watch([bodyMode, rawType], () => {
         <!-- raw 编辑器 -->
         <template v-if="bodyMode === 'raw'">
           <div class="try-body-bar">
-            <el-button v-if="isRawJson" size="small" text bg @click="formatBody">格式化</el-button>
+            <el-button v-if="isRawJson" size="small" text bg @click="formatBody">{{ t('try.format') }}</el-button>
           </div>
-          <el-input v-model="bodyText" type="textarea" class="try-body" spellcheck="false" :placeholder="isRawJson ? 'JSON 请求体' : '文本请求体（默认留空，按需输入）'" />
+          <el-input v-model="bodyText" type="textarea" class="try-body" spellcheck="false" :placeholder="isRawJson ? t('try.jsonBodyPlaceholder') : t('try.textBodyPlaceholder')" />
         </template>
 
         <!-- form / multipart 编辑器 -->
@@ -812,20 +832,20 @@ watch([bodyMode, rawType], () => {
               <el-input v-model="item.key" size="small" placeholder="Key" />
               <template v-if="item.isFile">
                 <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => (item.file = f.raw ?? null)">
-                  <el-button size="small" text bg>{{ item.file ? item.file.name : '选择文件（可不选）' }}</el-button>
+                  <el-button size="small" text bg>{{ item.file ? item.file.name : t('try.chooseFileOptional') }}</el-button>
                 </el-upload>
               </template>
-              <el-input v-else v-model="item.value" size="small" :placeholder="item.description || '未填写'" />
+              <el-input v-else v-model="item.value" size="small" :placeholder="item.description || t('try.placeholderUnset')" />
               <el-button size="small" text @click="removeFormItem(idx)">
                 <el-icon><Delete /></el-icon>
               </el-button>
             </div>
           </div>
-          <el-button size="small" text bg class="try-add-row" @click="addFormItem">+ Add new row</el-button>
+          <el-button size="small" text bg class="try-add-row" @click="addFormItem">{{ t('try.addRow') }}</el-button>
           <div v-if="bodyMode === 'form-data' && !bodySchema?.properties" class="try-file-row">
-            <span class="try-file-label">文件</span>
+            <span class="try-file-label">{{ t('try.file') }}</span>
             <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => onFileChange(f.raw ?? null)">
-              <el-button size="small" text bg>{{ binaryFile ? binaryFile.name : 'Select File' }}</el-button>
+              <el-button size="small" text bg>{{ binaryFile ? binaryFile.name : t('try.chooseFile') }}</el-button>
             </el-upload>
           </div>
         </template>
@@ -834,7 +854,7 @@ watch([bodyMode, rawType], () => {
         <template v-if="bodyMode === 'binary'">
           <div class="try-file-row">
             <el-upload :auto-upload="false" :show-file-list="false" :on-change="(f: UploadFile) => onFileChange(f.raw ?? null)">
-              <el-button size="small" text bg>Select File</el-button>
+              <el-button size="small" text bg>{{ t('try.chooseFile') }}</el-button>
             </el-upload>
             <span v-if="binaryFile" class="try-file-name">{{ binaryFile.name }}</span>
           </div>
@@ -844,19 +864,19 @@ watch([bodyMode, rawType], () => {
 
     <!-- 跨域凭证提示 / 发送提示 / 错误 -->
     <el-alert v-if="crossOriginWarning" class="try-result" type="info" :closable="false" :title="crossOriginWarning" />
-    <el-alert v-if="warning" class="try-result" type="warning" :closable="false" :title="warning" />
-    <el-alert v-if="error" class="try-result" type="error" :closable="false" :title="error" />
+    <el-alert v-if="warning" class="try-result" type="warning" :closable="false" :title="warningText" />
+    <el-alert v-if="error" class="try-result" type="error" :closable="false" :title="errorText" />
 
     <!-- 响应 -->
     <div v-if="response" class="try-result">
-      <el-divider>响应</el-divider>
+      <el-divider>{{ t('try.response') }}</el-divider>
       <div class="try-resp-head">
         <span class="try-status" :class="`st-${statusType(response.status)}`">{{ response.status }} {{ response.statusText }}</span>
         <span class="try-dur">{{ response.durationMs }} ms</span>
-        <el-tag v-if="response.mock" size="small" type="warning" effect="plain">模拟</el-tag>
+        <el-tag v-if="response.mock" size="small" type="warning" effect="plain">{{ t('try.mockTag') }}</el-tag>
       </div>
       <div v-if="Object.keys(response.headers).length" class="try-resp-sec">
-        <div class="try-sec-title">响应头</div>
+        <div class="try-sec-title">{{ t('try.responseHeaders') }}</div>
         <div class="try-headers">
           <div v-for="(v, k) in response.headers" :key="k" class="try-header-row">
             <code class="try-header-key">{{ k }}</code>
@@ -865,7 +885,7 @@ watch([bodyMode, rawType], () => {
         </div>
       </div>
       <div class="try-resp-sec">
-        <div class="try-sec-title">响应体</div>
+        <div class="try-sec-title">{{ t('try.responseBody') }}</div>
         <pre class="try-resp-body">{{ responseBodyText }}</pre>
       </div>
     </div>

@@ -8,7 +8,7 @@
  * - openapi-30.openapi.json / openapi-31.openapi.json：合法的 3.0.3 与 3.1.0 版本语义夹具
  *   （nullable 生效条件、$ref 同级字段规则、JSON Pointer 范围、$anchor 不支持标记等）。
  */
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { OpenAPISpec, OperationObject } from '@/types/openapi'
 import {
   buildRootFieldNode,
@@ -27,7 +27,9 @@ import {
   resolveResponses,
   resolveSchema
 } from './schema-parse'
-import { exampleUnavailableText, generateExample, generateExampleResult, schemaTypeName } from './schema'
+import { exampleUnavailable, generateExample, generateExampleResult, schemaTypeName } from './schema'
+import { constraintLabel, formatMessage } from '@/i18n'
+import { useLocale } from '@/test/helpers'
 import demoSpecJson from './__fixtures__/demo-openapi.json'
 import featuresJson from './__fixtures__/schema-features.openapi.json'
 import v30Json from './__fixtures__/openapi-30.openapi.json'
@@ -40,6 +42,11 @@ const v31 = v31Json as unknown as OpenAPISpec
 
 const S = (name: string) => ({ $ref: `#/components/schemas/${name}` }) as unknown as JSONSchemaType
 type JSONSchemaType = NonNullable<Parameters<typeof inspectSchema>[0]>
+
+// 约束文本断言经 constraintLabel 按当前语言渲染：固定为简体中文
+beforeEach(() => {
+  useLocale('zh-CN')
+})
 
 // ---------------------------------------------------------------------------
 // 基础判定
@@ -387,7 +394,7 @@ describe('inspectSchema', () => {
     const userId = inspectSchema(s.properties.user_id, fx)
     expect(userId.default.has).toBe(false)
     expect(userId.nullable).toBe(false)
-    expect(userId.constraints.items).toEqual([{ label: '> 0', raw: 'exclusiveMinimum: 0' }])
+    expect(userId.constraints.items).toEqual([{ kind: 'gt', params: { value: 0 }, raw: 'exclusiveMinimum: 0' }])
   })
 
   it('required 字段列表来自 schema，而非与 nullable 混淆', () => {
@@ -463,7 +470,7 @@ describe('buildFieldNode / buildObjectFields', () => {
     const root = buildRootFieldNode(S('OrderCreate'), fx)
     const items = root.children!.find((c) => c.name === 'items')!
     expect(items.kind).toBe('array')
-    expect(items.constraints).toContain('至少 1 项')
+    expect(items.constraints.map(constraintLabel)).toContain('至少 1 项')
     expect(items.children).toHaveLength(1)
     const item = items.children![0]
     expect(item.name).toBe('[item]')
@@ -474,7 +481,7 @@ describe('buildFieldNode / buildObjectFields', () => {
     const qty = item.children!.find((c) => c.name === 'quantity')!
     expect(qty.required).toBe(true)
     expect(qty.nullable).toBe(false)
-    expect(qty.constraints).toEqual(['1 ~ 999'])
+    expect(qty.constraints.map(constraintLabel)).toEqual(['1 ~ 999'])
   })
 
   it('显式 default: null 字段：has=true 且 value=null', () => {
@@ -610,7 +617,7 @@ describe('resolveOperationParameters（PathItem + Operation）', () => {
     const params = resolveOperationParameters(pathItem, pathItem.get, fx)
     const refQ = params.find((p) => p.name === 'ref_q')!
     expect(refQ.unresolvable).toBeUndefined()
-    expect(refQ.info.constraints.items).toEqual([{ label: '≥ 0', raw: 'minimum: 0' }])
+    expect(refQ.info.constraints.items).toEqual([{ kind: 'gte', params: { value: 0 }, raw: 'minimum: 0' }])
     const ghost = params.find((p) => p.unresolvable)!
     expect(ghost.ref).toBe('#/components/parameters/NotFoundParam')
     expect(ghost.name).toContain('NotFoundParam')
@@ -622,8 +629,8 @@ describe('resolveOperationParameters（PathItem + Operation）', () => {
     const filter = params.find((p) => p.name === 'filter')!
     expect(filter.info.default).toEqual({ has: true, value: 'all' })
     expect(filter.info.constraints.items).toEqual([
-      { label: '1 ~ 10 个字符', raw: 'minLength: 1, maxLength: 10' },
-      { label: '正则约束', raw: 'pattern: "^[a-z]+$"' }
+      { kind: 'charsRange', params: { min: 1, max: 10 }, raw: 'minLength: 1, maxLength: 10' },
+      { kind: 'pattern', params: {}, raw: 'pattern: "^[a-z]+$"' }
     ])
     const mode = params.find((p) => p.name === 'mode')!
     expect(mode.info.enumValues).toEqual(['fast', 'slow'])
@@ -748,7 +755,7 @@ describe('generateExampleResult（区分合法示例值与无法生成）', () =
     expect(generateExampleResult(true, fx)).toEqual({ status: 'unavailable', reason: 'untyped' })
     expect(generateExampleResult(S('NotFound'), fx)).toEqual({ status: 'unavailable', reason: 'unresolved-ref' })
     expect(generateExampleResult(false, fx)).toEqual({ status: 'unavailable', reason: 'never' })
-    expect(exampleUnavailableText('untyped')).toBe('Schema 无类型约束（any），无可靠示例')
+    expect(formatMessage(exampleUnavailable('untyped'))).toBe('Schema 无类型约束（any），无可靠示例')
   })
 
   it('循环引用截断为 null 占位，整体仍为 ok', () => {
@@ -773,13 +780,13 @@ describe('fixture 补充特性（FastAPI 无法自然生成的合法 OpenAPI）'
     expect(buildRootFieldNode(S('BoolFalse'), fx).kind).toBe('never')
     expect(evaluateNullable(S('NotModel'), fx)).toBe(true) // not(string)：null 不是字符串 → 允许
     const closed = inspectSchema(S('AdditionalFalse'), fx)
-    expect(closed.constraints.items).toEqual([{ label: '不允许额外属性', raw: 'additionalProperties: false' }])
+    expect(closed.constraints.items).toEqual([{ kind: 'noExtraProperties', params: {}, raw: 'additionalProperties: false' }])
   })
 
   it('$ref 同级约束完整反映在 FieldNode：minLength 3、默认 abc、描述', () => {
     const n = buildRootFieldNode(S('RefSiblingConstrained'), fx)
     expect(n.typeText).toBe('string')
-    expect(n.constraints).toEqual(['最少 3 个字符'])
+    expect(n.constraints.map(constraintLabel)).toEqual(['最少 3 个字符'])
     expect(n.default).toEqual({ has: true, value: 'abc' })
     expect(n.description).toBe('引用同级约束： minLength 3，默认 abc')
   })
@@ -851,7 +858,7 @@ describe('真实演示应用 OpenAPI（demo-openapi.json）', () => {
     expect(remark.nullable).toBe(true)
     // maxLength: 200 位于 anyOf[0] 分支内；顶层 constraints 为空是保真行为（不扁平化）
     expect(remark.constraints).toEqual([])
-    expect(remark.candidates!.anyOf![0].constraints).toContain('最多 200 个字符')
+    expect(remark.candidates!.anyOf![0].constraints.map(constraintLabel)).toContain('最多 200 个字符')
     expect(remark.candidates!.anyOf![1].typeText).toBe('null')
   })
 
@@ -861,7 +868,7 @@ describe('真实演示应用 OpenAPI（demo-openapi.json）', () => {
     const byName = Object.fromEntries(root.children!.map((c) => [c.name, c]))
     expect(byName.username.required).toBe(true)
     expect(byName.username.nullable).toBe(false)
-    expect(byName.username.constraints).toEqual(['3 ~ 32 个字符'])
+    expect(byName.username.constraints.map(constraintLabel)).toEqual(['3 ~ 32 个字符'])
     expect(byName.role.required).toBe(false)
     expect(byName.role.modelName).toBe('UserRole')
     // inspectSchema 解一层 $ref 后可读到被引用 schema 的 enum 与 default
@@ -884,7 +891,7 @@ describe('真实演示应用 OpenAPI（demo-openapi.json）', () => {
     expect(byName.status.info.combinators!.anyOf![0].resolved.refName).toBe('UserStatus')
     expect(byName.page.info.default).toEqual({ has: true, value: 1 })
     // 约束按固定规范顺序输出（minimum → maximum），不依赖 JSON 声明顺序
-    expect(byName.page_size.info.constraints.items).toEqual([{ label: '1 ~ 100', raw: 'minimum: 1, maximum: 100' }])
+    expect(byName.page_size.info.constraints.items).toEqual([{ kind: 'range', params: { min: 1, max: 100 }, raw: 'minimum: 1, maximum: 100' }])
     expect(byName['X-Tenant-Id'].in).toBe('header')
     expect(byName['X-Tenant-Id'].nullable).toBe(true)
     expect(byName.keyword.typeText).toBe('anyOf')
@@ -1051,20 +1058,20 @@ describe('演示应用 Schema 测试分组', () => {
   it('约束：3.1 数值排他边界、multipleOf、uniqueItems、prefixItems 元组、additionalProperties: false、const', () => {
     const nums = body('/schema-tests/constraints/numbers')
     const byNum = Object.fromEntries(nums.children!.map((c) => [c.name, c]))
-    expect(byNum.exclusive_both.constraints).toEqual(['> 0, < 1'])
-    expect(byNum.inclusive.constraints).toEqual(['1 ~ 100'])
-    expect(byNum.multiple.constraints).toEqual(['必须为 5 的倍数'])
+    expect(byNum.exclusive_both.constraints.map(constraintLabel)).toEqual(['> 0', '< 1']) // 排他边界分别输出
+    expect(byNum.inclusive.constraints.map(constraintLabel)).toEqual(['1 ~ 100'])
+    expect(byNum.multiple.constraints.map(constraintLabel)).toEqual(['必须为 5 的倍数'])
     const coll = body('/schema-tests/constraints/collections')
     const byColl = Object.fromEntries(coll.children!.map((c) => [c.name, c]))
-    expect(byColl.unique.constraints).toEqual(['元素不可重复'])
+    expect(byColl.unique.constraints.map(constraintLabel)).toEqual(['元素不可重复'])
     expect((byColl.tuple_fixed.schema as { prefixItems?: unknown[] }).prefixItems).toHaveLength(3)
-    expect(byColl.dict_bounded.constraints).toEqual(['1 ~ 5 个属性'])
+    expect(byColl.dict_bounded.constraints.map(constraintLabel)).toEqual(['1 ~ 5 个属性'])
     const enums = body('/schema-tests/constraints/enums')
     const byEnum = Object.fromEntries(enums.children!.map((c) => [c.name, c]))
     expect(byEnum.single_literal.constValue).toBe('fixed')
     expect(byEnum.int_literal.enumValues).toEqual([1, 2, 3])
     const closed = body('/schema-tests/nesting/strict-object')
-    expect(closed.constraints).toEqual(['不允许额外属性'])
+    expect(closed.constraints.map(constraintLabel)).toEqual(['不允许额外属性'])
   })
 
   it('组合：anyOf DTO 联合、oneOf + discriminator（根级与字段级）', () => {

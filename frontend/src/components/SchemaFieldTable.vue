@@ -9,6 +9,7 @@ import {
   isFileField,
   shortRefName
 } from '@/utils/schema-parse'
+import { constraintTag, tagText, useI18n, type MessageKey, type Tag } from '@/i18n'
 
 /**
  * 通用 Schema 字段树（请求体 / 响应体 / 字典 / 数组 / 组合 Schema 共用）。
@@ -23,6 +24,8 @@ import {
  *   **每个分支渲染为完整行**（类型/可空/默认值/描述/约束均可查看），不扁平化；
  * - 递归 / 未解析引用明确标记并停止展开；含无法表达的高级关键字时提示查看原始定义；
  * - readOnly / writeOnly 结合请求 / 响应上下文提示，不误导必填性。
+ * - 全部文案在渲染时按当前语言翻译；FieldNode 为纯数据，语言切换不会改变节点身份，
+ *   因此展开集合（按节点 path 记录）得以保留。
  */
 const props = withDefaults(
   defineProps<{
@@ -46,13 +49,15 @@ interface Row {
   expandable: boolean
   expanded: boolean
   /** 组合分组标题行 */
-  group?: { label: string; hint?: string }
+  group?: { label: string; hint: string }
 }
 
-const COMBINATOR_LABEL: Record<CombinatorKey, { label: string; hint: string }> = {
-  allOf: { label: 'allOf', hint: '需同时满足所有分支' },
-  anyOf: { label: 'anyOf', hint: '满足任一分支' },
-  oneOf: { label: 'oneOf', hint: '恰好满足一个分支' }
+const { t } = useI18n()
+
+const COMBINATOR_HINT: Record<CombinatorKey, MessageKey> = {
+  allOf: 'schema.combinator.allOfHint',
+  anyOf: 'schema.combinator.anyOfHint',
+  oneOf: 'schema.combinator.oneOfHint'
 }
 
 /** 当前解析层未建模、无法在表格中准确表达的高级关键字（提示查看 Open 原始定义） */
@@ -67,7 +72,7 @@ function hasOwnInfo(node: FieldNode): boolean {
     (node.enumValues && node.enumValues.length) ||
     node.constValue !== undefined ||
     node.default.has ||
-    node.constraintItems.length ||
+    node.constraints.length ||
     node.deprecated ||
     node.readOnly ||
     node.writeOnly ||
@@ -190,15 +195,20 @@ function flattenContents(node: FieldNode, level: number, out: Row[]): void {
   if (node.simpleNullableUnion) return
   for (const key of Object.keys(node.candidates ?? {}) as CombinatorKey[]) {
     const branches = node.candidates![key] ?? []
-    const meta = COMBINATOR_LABEL[key]
-    out.push({ key: `${node.path}.${key}`, level, expandable: false, expanded: false, group: { label: meta.label, hint: meta.hint } })
+    out.push({
+      key: `${node.path}.${key}`,
+      level,
+      expandable: false,
+      expanded: false,
+      group: { label: key, hint: t(COMBINATOR_HINT[key]) }
+    })
     branches.forEach((b, i) => {
       // 分支渲染为完整行：自身描述 / 默认值 / 枚举 / 约束均可查看
       const expandable = hasExpandableContent(b)
       out.push({
         key: b.path,
         node: b,
-        displayName: `分支 ${i + 1}`,
+        displayName: t('schema.branch', { n: i + 1 }),
         level: level + 1,
         expandable,
         expanded: expandable && expanded.value.has(b.path)
@@ -233,64 +243,76 @@ const rows = computed<Row[]>(() => {
   return out
 })
 
-// ---- 列文本 ----
+// ---- 列文本（全部在渲染时按当前语言翻译） ----
 function requiredText(node: FieldNode): string {
   if (props.mode === 'request' && node.readOnly) return '—'
   if (props.mode === 'response' && node.writeOnly) return '—'
   if (node.required === undefined) return '—'
-  return node.required ? '是' : '否'
+  return node.required ? t('common.yes') : t('common.no')
 }
 
 function nullableText(node: FieldNode): string {
-  if (node.nullable === undefined) return '未知'
-  return node.nullable ? '是' : '否'
+  if (node.nullable === undefined) return t('common.unknown')
+  return node.nullable ? t('common.yes') : t('common.no')
 }
 
 function defaultText(node: FieldNode): string {
-  const t = fieldDefaultText(node)
-  return t === '' ? '—' : t
+  const text = fieldDefaultText(node)
+  return text === '' ? '—' : text
 }
 
-/** 说明列标签：约束项含原始关键字（title 查看）；语义标签单独标记 */
-function tagItems(node: FieldNode): { text: string; title?: string; kind: 'plain' | 'warn' | 'info' }[] {
-  const out: { text: string; title?: string; kind: 'plain' | 'warn' | 'info' }[] = []
-  if (node.kind === 'recursive') out.push({ text: `递归引用 → ${shortRefName(node.ref)}`, kind: 'warn' })
-  if (node.kind === 'unresolvable') {
-    const reason =
-      node.unresolvableReason === 'external'
-        ? '外部引用'
-        : node.unresolvableReason === 'unsupported'
-          ? '暂不支持的引用形式'
-          : node.unresolvableReason === 'wrong-kind'
-            ? '引用对象类型不匹配'
-            : '引用不存在'
-    out.push({ text: `未解析引用（${reason}）：${shortRefName(node.ref)}`, kind: 'warn' })
+/** 说明列标签：约束 / 语义标签均携带消息键，渲染时翻译；raw 作为 title 供查看原始关键字 */
+function tagItems(node: FieldNode): Tag[] {
+  const out: Tag[] = []
+  if (node.kind === 'recursive') {
+    out.push({ key: 'schema.recursiveRef', params: { name: shortRefName(node.ref) }, tone: 'warn' })
   }
-  if (node.kind === 'any') out.push({ text: '任意类型', kind: 'info' })
-  if (node.kind === 'never') out.push({ text: '不允许任何值', kind: 'warn' })
-  if (isFileField(node)) out.push({ text: node.contentMediaType ? `文件 · ${node.contentMediaType}` : '文件 · binary', kind: 'info' })
-  if (props.mode === 'request' && node.readOnly) out.push({ text: 'readOnly · 仅响应，请求不发送', kind: 'info' })
-  if (props.mode === 'response' && node.writeOnly) out.push({ text: 'writeOnly · 仅请求，响应不返回', kind: 'info' })
-  if (node.deprecated) out.push({ text: '已废弃', kind: 'warn' })
+  if (node.kind === 'unresolvable') {
+    const reasonKey: MessageKey =
+      node.unresolvableReason === 'external'
+        ? 'schema.unresolvable.external'
+        : node.unresolvableReason === 'unsupported'
+          ? 'schema.unresolvable.unsupported'
+          : node.unresolvableReason === 'wrong-kind'
+            ? 'schema.unresolvable.wrongKind'
+            : 'schema.unresolvable.missing'
+    out.push({
+      key: 'schema.unresolvedRefDetail',
+      params: { reason: t(reasonKey), name: shortRefName(node.ref) },
+      tone: 'warn'
+    })
+  }
+  if (node.kind === 'any') out.push({ key: 'schema.anyType', tone: 'info' })
+  if (node.kind === 'never') out.push({ key: 'schema.neverType', tone: 'warn' })
+  if (isFileField(node)) {
+    out.push(node.contentMediaType ? { key: 'schema.file', params: { type: node.contentMediaType }, tone: 'info' } : { key: 'schema.fileBinary', tone: 'info' })
+  }
+  if (props.mode === 'request' && node.readOnly) out.push({ key: 'schema.readOnly', tone: 'info' })
+  if (props.mode === 'response' && node.writeOnly) out.push({ key: 'schema.writeOnly', tone: 'info' })
+  if (node.deprecated) out.push({ key: 'schema.deprecated', tone: 'warn' })
   if (node.discriminator) {
     const mapped = node.discriminator.mapping ? Object.keys(node.discriminator.mapping).join(' / ') : ''
     out.push({
-      text: `判别字段：${node.discriminator.propertyName}${mapped ? `（${mapped}）` : ''}`,
-      title: node.discriminator.mapping ? JSON.stringify(node.discriminator.mapping) : undefined,
-      kind: 'info'
+      key: 'schema.discriminator',
+      params: { property: node.discriminator.propertyName, mapping: mapped ? t('schema.discriminatorMapping', { mapping: mapped }) : '' },
+      raw: node.discriminator.mapping ? JSON.stringify(node.discriminator.mapping) : undefined,
+      tone: 'info'
     })
   }
-  for (const c of fieldConstraintItems(node)) out.push({ text: c.label, title: c.raw, kind: 'plain' })
+  for (const c of fieldConstraintItems(node)) out.push(constraintTag(c))
   // 对象数组元素自身信息：以标签形式保留在数组行上
   const item = node.kind === 'array' ? node.children?.[0] : undefined
   if (item && hasOwnInfo(item)) {
-    if (item.description) out.push({ text: `元素：${item.description}`, kind: 'plain' })
-    for (const c of fieldConstraintItems(item)) out.push({ text: `元素 ${c.label}`, title: c.raw, kind: 'plain' })
-    if (item.default.has) out.push({ text: `元素默认 ${fieldDefaultText(item)}`, kind: 'plain' })
-    if (item.deprecated) out.push({ text: '元素已废弃', kind: 'warn' })
+    if (item.description) out.push({ key: 'schema.element', params: { description: item.description } })
+    for (const c of fieldConstraintItems(item)) {
+      const tag = constraintTag(c)
+      out.push({ key: 'schema.elementConstraint', params: { label: tagText(tag) }, raw: c.raw })
+    }
+    if (item.default.has) out.push({ key: 'schema.elementDefault', params: { value: fieldDefaultText(item) } })
+    if (item.deprecated) out.push({ key: 'schema.elementDeprecated', tone: 'warn' })
   }
   const adv = advancedKeywords(node)
-  if (adv.length) out.push({ text: `含高级关键字（${adv.join(', ')}）· 见 Open 原始定义`, kind: 'info', title: adv.join(', ') })
+  if (adv.length) out.push({ key: 'schema.advancedKeywords', params: { keywords: adv.join(', ') }, raw: adv.join(', '), tone: 'info' })
   return out
 }
 
@@ -304,15 +326,15 @@ const isEmpty = computed(() => rows.value.length === 0)
 
 <template>
   <div class="sft">
-    <div v-if="isEmpty" class="sft-empty">未声明字段结构</div>
+    <div v-if="isEmpty" class="sft-empty">{{ t('schema.empty') }}</div>
     <template v-else>
       <div class="sft-head">
-        <span>参数名称</span>
-        <span>数据类型</span>
-        <span>必填</span>
-        <span>可空</span>
-        <span>默认值</span>
-        <span>参数说明</span>
+        <span>{{ t('endpoint.columns.name') }}</span>
+        <span>{{ t('endpoint.columns.type') }}</span>
+        <span>{{ t('endpoint.columns.required') }}</span>
+        <span>{{ t('endpoint.columns.nullable') }}</span>
+        <span>{{ t('endpoint.columns.default') }}</span>
+        <span>{{ t('endpoint.columns.description') }}</span>
       </div>
       <template v-for="row in rows" :key="row.key">
         <div v-if="row.group" class="sft-group" :style="{ paddingLeft: `${row.level * 16 + 8}px` }">
@@ -345,8 +367,8 @@ const isEmpty = computed(() => rows.value.length === 0)
           </span>
           <span class="sft-cell sft-desc">
             <span v-if="row.node.description" class="sft-desc-text" :title="row.node.description">{{ row.node.description }}</span>
-            <span v-for="(t, i) in tagItems(row.node)" :key="i" class="sft-tag" :class="t.kind" :title="t.title || t.text">
-              <el-icon v-if="t.kind === 'warn' && (row.node.kind === 'recursive' || row.node.kind === 'unresolvable')" class="sft-tag-icon"><Warning /></el-icon>{{ t.text }}
+            <span v-for="(tag, i) in tagItems(row.node)" :key="i" class="sft-tag" :class="tag.tone" :title="tag.raw || tagText(tag)">
+              <el-icon v-if="tag.tone === 'warn' && (row.node.kind === 'recursive' || row.node.kind === 'unresolvable')" class="sft-tag-icon"><Warning /></el-icon>{{ tagText(tag) }}
             </span>
           </span>
         </div>

@@ -3,7 +3,7 @@
  * SchemaFieldTable 组件测试：基于解析层 FieldNode，验证字段树的展示规则
  * （展开/收起、省略 [item] 层、简单可空联合、递归/未解析标记、readOnly/writeOnly 上下文、默认展开层级）。
  */
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import type { OpenAPISpec, OperationObject, SchemaObject } from '@/types/openapi'
@@ -11,6 +11,13 @@ import { buildFieldNode, buildRootFieldNode, resolveRequestBody, resolveResponse
 import SchemaFieldTable from './SchemaFieldTable.vue'
 import featuresJson from '@/utils/__fixtures__/schema-features.openapi.json'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
+import { useLocale } from '@/test/helpers'
+import { constraintLabel } from '@/i18n'
+
+// 组件文案按当前语言渲染：固定为简体中文
+beforeEach(() => {
+  useLocale('zh-CN')
+})
 
 const fx = featuresJson as unknown as OpenAPISpec
 const demo = demoJson as unknown as OpenAPISpec
@@ -178,7 +185,7 @@ describe('SchemaFieldTable', () => {
     const w = mountTable(buildRootFieldNode(s, fx), 'request', 0)
     expect(tagsOf(w, 'range')).toEqual(['1 ~ 100'])
     expect(tagsOf(w, 'ex30')).toEqual(['> 0'])
-    expect(tagsOf(w, 'ex31')).toEqual(['> 0, < 100'])
+    expect(tagsOf(w, 'ex31')).toEqual(['> 0', '< 100']) // 排他边界分别输出
     expect(tagsOf(w, 'str')).toEqual(['3 ~ 32 个字符', '正则约束'])
     expect(tagsOf(w, 'arr')).toEqual(['1 ~ 10 项', '元素不可重复'])
     expect(tagsOf(w, 'multi')).toEqual(['必须为 5 的倍数'])
@@ -326,7 +333,7 @@ describe('SchemaFieldTable', () => {
     expect(tagsOf(w2, 'tuple_fixed').some((t) => t.includes('prefixItems'))).toBe(true)
     const strict = resolveDemo('/schema-tests/nesting/strict-object', 'post')
     // additionalProperties: false 位于根对象：根不渲染自身行，约束由 EndpointDetail 根级展示；此处验证 FieldNode 已带约束
-    expect(strict.constraints).toEqual(['不允许额外属性'])
+    expect(strict.constraints.map(constraintLabel)).toEqual(['不允许额外属性'])
   })
 
   it('真实演示：基础类型数组接口无任何展开按钮；元素约束数组保留展开', () => {

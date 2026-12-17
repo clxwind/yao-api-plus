@@ -8,7 +8,7 @@ import MethodBadge from './MethodBadge.vue'
 import TryItOut from './TryItOut.vue'
 import SchemaFieldTable from './SchemaFieldTable.vue'
 import SchemaExample from './SchemaExample.vue'
-import { exampleUnavailableText, generateExampleResult } from '@/utils/schema'
+import { exampleUnavailable, generateExampleResult } from '@/utils/schema'
 import {
   buildFieldNode,
   fieldConstraintItems,
@@ -21,12 +21,22 @@ import {
   resolveResponses,
   shortRefName
 } from '@/utils/schema-parse'
-import type { ConstraintItem, FieldNode, ResolvedMediaType, ResolvedParameter, ResolvedResponse } from '@/utils/schema-parse'
+import type { FieldNode, ResolvedMediaType, ResolvedParameter, ResolvedResponse } from '@/utils/schema-parse'
 import { useDocStore } from '@/store/doc'
 import { appendPath, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
+import {
+  constraintTag,
+  formatMessage,
+  tagText,
+  useI18n,
+  type MessageDescriptor,
+  type MessageKey,
+  type Tag
+} from '@/i18n'
 
 const props = defineProps<{ endpoint: Endpoint }>()
 const doc = useDocStore()
+const { t } = useI18n()
 
 const md = new MarkdownIt()
 const op = computed(() => props.endpoint.operation)
@@ -66,12 +76,7 @@ const renderedDescription = computed(() =>
 // ---------------------------------------------------------------------------
 // 请求参数：PathItem + Operation 合并，按来源分组
 // ---------------------------------------------------------------------------
-const PARAM_GROUP_LABEL: Record<ParameterLocation, string> = {
-  path: 'Path 参数',
-  query: 'Query 参数',
-  header: 'Header 参数',
-  cookie: 'Cookie 参数'
-}
+// 分组名在渲染时按语言翻译（endpoint.paramGroups.*）
 const PARAM_GROUP_ORDER: ParameterLocation[] = ['path', 'query', 'header', 'cookie']
 
 interface ParamRow {
@@ -80,8 +85,8 @@ interface ParamRow {
   node: FieldNode
   typeText: string
   defaultText: string
-  nullableText: string
-  items: ConstraintItem[]
+  /** 说明列标签（约束 / 文件 / 废弃 / 覆盖 / 未解析），渲染时翻译 */
+  items: Tag[]
 }
 
 const allParams = computed(() =>
@@ -103,17 +108,22 @@ const paramGroups = computed(() => {
         node,
         typeText: p.unresolvable ? `${shortRefName(p.ref) || 'unknown'}` : fieldTypeLabel(node),
         defaultText: fieldDefaultText(node),
-        nullableText: node.nullable === undefined ? '未知' : node.nullable ? '是' : '否',
         items: [
-          ...(p.overriddenBy === 'operation' ? [{ label: '已覆盖 PathItem 级定义' }] : []),
-          ...(node.kind === 'unresolvable' ? [{ label: '未解析引用' }] : []),
-          ...(isFileField(node) ? [{ label: node.contentMediaType ? `文件 · ${node.contentMediaType}` : '文件 · binary' }] : []),
-          ...(p.deprecated || node.deprecated ? [{ label: '已废弃' }] : []),
-          ...fieldConstraintItems(node)
+          ...(p.overriddenBy === 'operation' ? [{ key: 'schema.overriddenByOperation' as MessageKey }] : []),
+          ...(node.kind === 'unresolvable' ? [{ key: 'schema.unresolvableRef' as MessageKey, tone: 'warn' as const }] : []),
+          ...(isFileField(node)
+            ? [
+                node.contentMediaType
+                  ? { key: 'schema.file' as MessageKey, params: { type: node.contentMediaType }, tone: 'info' as const }
+                  : { key: 'schema.fileBinary' as MessageKey, tone: 'info' as const }
+              ]
+            : []),
+          ...(p.deprecated || node.deprecated ? [{ key: 'schema.deprecated' as MessageKey, tone: 'warn' as const }] : []),
+          ...fieldConstraintItems(node).map(constraintTag)
         ]
       }
     })
-    groups.push({ in: loc, label: PARAM_GROUP_LABEL[loc], rows })
+    groups.push({ in: loc, label: t(`endpoint.paramGroups.${loc}`), rows })
   }
   return groups
 })
@@ -124,7 +134,8 @@ const paramGroups = computed(() => {
 interface ExampleResult {
   text: string
   source: 'declared' | 'generated' | 'none'
-  reason?: string
+  /** 无法生成的原因（语言无关描述符，渲染时翻译） */
+  reason?: MessageDescriptor
 }
 
 function isJsonContentType(contentType: string): boolean {
@@ -158,7 +169,7 @@ function pickExample(media: ResolvedMediaType): ExampleResult {
   if (info.examples && info.examples.length) return { text: stringify(info.examples[0], media.contentType), source: 'declared' }
   // 自动生成：区分「实际示例值 null / false / 0 / ''」与「无法生成」
   const generated = generateExampleResult(media.info.raw, doc.spec)
-  if (generated.status === 'unavailable') return { text: '', source: 'none', reason: exampleUnavailableText(generated.reason) }
+  if (generated.status === 'unavailable') return { text: '', source: 'none', reason: exampleUnavailable(generated.reason) }
   return { text: stringify(generated.value, media.contentType), source: 'generated' }
 }
 
@@ -166,8 +177,9 @@ const requestBody = computed(() => resolveRequestBody(op.value.requestBody, doc.
 const reqContentType = ref('')
 const reqMedia = computed(() => requestBody.value?.mediaTypes.find((m) => m.contentType === reqContentType.value))
 const reqField = computed(() => reqMedia.value?.field)
-const reqExample = computed(() =>
-  reqMedia.value ? pickExample(reqMedia.value) : ({ text: '', source: 'none' as const, reason: '未声明 Schema' } as ExampleResult)
+const NO_SCHEMA: MessageDescriptor = { key: 'example.unavailable.no-schema' }
+const reqExample = computed<ExampleResult>(() =>
+  reqMedia.value ? pickExample(reqMedia.value) : { text: '', source: 'none', reason: NO_SCHEMA }
 )
 
 function resetRequestSelection(): void {
@@ -198,8 +210,8 @@ const respStatus = ref('')
 const respSelected = computed(() => responses.value.find((r) => r.status === respStatus.value))
 const respContentType = ref('')
 const respMedia = computed(() => respSelected.value?.mediaTypes.find((m) => m.contentType === respContentType.value))
-const respExample = computed(() =>
-  respMedia.value ? pickExample(respMedia.value) : ({ text: '', source: 'none' as const, reason: '未声明 Schema' } as ExampleResult)
+const respExample = computed<ExampleResult>(() =>
+  respMedia.value ? pickExample(respMedia.value) : { text: '', source: 'none', reason: NO_SCHEMA }
 )
 
 function resetResponseSelection(): void {
@@ -261,8 +273,8 @@ const effectiveRequestPath = computed(() => {
 // 示例代码中的业务请求地址与调试区使用同一套解析结果；解析失败时明确提示，不生成误导地址
 const scriptAddressError = computed(() => {
   const base = effectiveBase.value
-  if (base.error) return `无法生成示例请求地址：${base.error}`
-  if (!base.url) return '无法生成示例请求地址：Base URL 未解析'
+  if (base.error) return t('endpoint.scriptAddressFailed', { reason: formatMessage(base.error) })
+  if (!base.url) return t('endpoint.scriptAddressFailed', { reason: t('endpoint.scriptBaseUnresolved') })
   return ''
 })
 const sampleUrl = computed(() =>
@@ -306,10 +318,16 @@ const scriptTab = ref('curl')
 async function copyCode(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.success(t('common.copied'))
   } catch {
-    ElMessage.error('复制失败，请手动选择复制')
+    ElMessage.error(t('common.copyFailed'))
   }
+}
+
+/** 引用解析失败原因（RequestBody / Response $ref） */
+function refReasonText(reason: 'external' | 'wrong-kind' | string | undefined): string {
+  const key: MessageKey = reason === 'external' ? 'endpoint.refReason.external' : reason === 'wrong-kind' ? 'endpoint.refReason.wrongKind' : 'endpoint.refReason.missing'
+  return t(key)
 }
 </script>
 
@@ -324,7 +342,7 @@ async function copyCode(text: string): Promise<void> {
     <div v-if="renderedDescription" class="detail-desc" v-html="renderedDescription" />
 
     <el-tabs v-model="activeTab" class="detail-tabs">
-      <el-tab-pane label="文档" name="doc">
+      <el-tab-pane :label="t('endpoint.tabs.doc')" name="doc">
         <el-tabs
           v-if="docSectionTabs.length"
           v-model="docSectionTab"
@@ -332,13 +350,13 @@ async function copyCode(text: string): Promise<void> {
           type="border-card"
         >
           <!-- ===================== 请求参数 ===================== -->
-          <el-tab-pane v-if="docSectionTabs.includes('params')" label="请求参数" name="params">
+          <el-tab-pane v-if="docSectionTabs.includes('params')" :label="t('endpoint.sections.params')" name="params">
             <!-- 按来源分组的参数表（与字段树共用统一六列样式 .sft-*） -->
             <div v-for="g in paramGroups" :key="g.in" class="sec">
               <div class="sec-title">{{ g.label }}<span class="sec-count">{{ g.rows.length }}</span></div>
               <div class="sft">
                 <div class="sft-head">
-                  <span>参数名称</span><span>数据类型</span><span>必填</span><span>可空</span><span>默认值</span><span>参数说明</span>
+                  <span>{{ t('endpoint.columns.name') }}</span><span>{{ t('endpoint.columns.type') }}</span><span>{{ t('endpoint.columns.required') }}</span><span>{{ t('endpoint.columns.nullable') }}</span><span>{{ t('endpoint.columns.default') }}</span><span>{{ t('endpoint.columns.description') }}</span>
                 </div>
                 <div v-for="row in g.rows" :key="row.key" class="sft-row" :class="{ 'is-muted': row.param.unresolvable }">
                   <span class="sft-cell sft-name">
@@ -348,15 +366,15 @@ async function copyCode(text: string): Promise<void> {
                   <span class="sft-cell sft-type">
                     <code :class="{ 'is-warn': row.param.unresolvable }" :title="row.typeText">{{ row.typeText }}</code>
                   </span>
-                  <span class="sft-cell sft-req" :class="{ on: row.param.required }">{{ row.param.required ? '是' : '否' }}</span>
-                  <span class="sft-cell sft-null" :class="{ on: row.node.nullable === true }">{{ row.nullableText }}</span>
+                  <span class="sft-cell sft-req" :class="{ on: row.param.required }">{{ row.param.required ? t('common.yes') : t('common.no') }}</span>
+                  <span class="sft-cell sft-null" :class="{ on: row.node.nullable === true }">{{ row.node.nullable === undefined ? t('common.unknown') : row.node.nullable ? t('common.yes') : t('common.no') }}</span>
                   <span class="sft-cell sft-default">
                     <code v-if="row.defaultText" :title="row.defaultText">{{ row.defaultText }}</code>
                     <template v-else>—</template>
                   </span>
                   <span class="sft-cell sft-desc">
                     <span v-if="row.param.description" class="sft-desc-text" :title="row.param.description">{{ row.param.description }}</span>
-                    <span v-for="(t, i) in row.items" :key="i" class="sft-tag" :class="{ warn: row.param.unresolvable, info: t.label.startsWith('文件') }" :title="t.raw || t.label">{{ t.label }}</span>
+                    <span v-for="(tag, i) in row.items" :key="i" class="sft-tag" :class="tag.tone" :title="tag.raw || tagText(tag)">{{ tagText(tag) }}</span>
                   </span>
                 </div>
               </div>
@@ -365,9 +383,9 @@ async function copyCode(text: string): Promise<void> {
             <!-- 请求体 -->
             <div v-if="requestBody" class="sec">
               <div class="rb-head">
-                <span class="sec-title">请求体</span>
-                <el-tag v-if="requestBody.required" size="small" type="danger" effect="plain">必填</el-tag>
-                <el-tag v-else size="small" type="info" effect="plain">可选</el-tag>
+                <span class="sec-title">{{ t('endpoint.requestBody') }}</span>
+                <el-tag v-if="requestBody.required" size="small" type="danger" effect="plain">{{ t('schema.required') }}</el-tag>
+                <el-tag v-else size="small" type="info" effect="plain">{{ t('schema.optional') }}</el-tag>
                 <el-select
                   v-if="requestBody.mediaTypes.length > 1"
                   v-model="reqContentType"
@@ -377,11 +395,11 @@ async function copyCode(text: string): Promise<void> {
                   <el-option v-for="m in requestBody.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
                 </el-select>
                 <span v-else-if="reqContentType" class="rb-ct-text">{{ reqContentType }}</span>
-                <span v-if="reqField?.modelName" class="rb-model">模型：<code>{{ reqField.modelName }}</code></span>
+                <span v-if="reqField?.modelName" class="rb-model">{{ t('schema.model') }}：<code>{{ reqField.modelName }}</code></span>
               </div>
               <div v-if="requestBody.unresolvable" class="notice warn">
-                请求体引用无法解析：{{ shortRefName(requestBody.ref) }}
-                <span class="notice-sub">（{{ requestBody.resolution.reason === 'external' ? '外部引用，暂不自动加载' : requestBody.resolution.reason === 'wrong-kind' ? '引用目标不是 RequestBody 对象' : '文档中不存在' }}）</span>
+                {{ t('endpoint.bodyRefUnresolvable', { name: shortRefName(requestBody.ref) }) }}
+                <span class="notice-sub">（{{ refReasonText(requestBody.resolution.reason) }}）</span>
               </div>
               <template v-else-if="reqMedia">
                 <div v-if="requestBody.description" class="rb-desc">{{ requestBody.description }}</div>
@@ -395,30 +413,30 @@ async function copyCode(text: string): Promise<void> {
                   :default-expand-depth="1"
                 />
                 <div v-else-if="reqField" class="unstructured">
-                  <span class="unstructured-label">类型</span>
+                  <span class="unstructured-label">{{ t('schema.type') }}</span>
                   <code class="ptype">{{ fieldTypeLabel(reqField) }}</code>
-                  <span v-if="isFileField(reqField)" class="sft-tag info">文件 · {{ reqField.contentMediaType || 'binary' }}</span>
-                  <span v-for="(t, i) in fieldConstraintItems(reqField)" :key="i" class="sft-tag" :title="t.raw || t.label">{{ t.label }}</span>
+                  <span v-if="isFileField(reqField)" class="sft-tag info">{{ reqField.contentMediaType ? t('schema.file', { type: reqField.contentMediaType }) : t('schema.fileBinary') }}</span>
+                  <span v-for="(tag, i) in fieldConstraintItems(reqField).map(constraintTag)" :key="i" class="sft-tag" :title="tag.raw || tagText(tag)">{{ tagText(tag) }}</span>
                   <span v-if="reqField.description" class="unstructured-desc">{{ reqField.description }}</span>
                 </div>
-                <div v-else class="notice">该 Content-Type 未声明 Schema 结构</div>
+                <div v-else class="notice">{{ t('endpoint.noSchemaForContentType') }}</div>
                 <SchemaExample
                   v-if="reqMedia"
-                  :title="`请求示例 · ${reqContentType}`"
+                  :title="t('endpoint.requestExample', { type: reqContentType })"
                   :text="reqExample.text"
                   :source="reqExample.source"
                   :reason="reqExample.reason"
                 />
               </template>
-              <div v-else class="notice">未声明请求体</div>
+              <div v-else class="notice">{{ t('endpoint.noRequestBody') }}</div>
             </div>
           </el-tab-pane>
 
           <!-- ===================== 响应状态 ===================== -->
-          <el-tab-pane v-if="docSectionTabs.includes('status')" label="响应状态" name="status">
+          <el-tab-pane v-if="docSectionTabs.includes('status')" :label="t('endpoint.sections.status')" name="status">
             <div class="stable">
               <div class="stable-head">
-                <span>状态码</span><span>说明</span><span>Content-Type</span><span>响应 Header</span>
+                <span>{{ t('endpoint.statusColumns.code') }}</span><span>{{ t('endpoint.statusColumns.description') }}</span><span>{{ t('endpoint.statusColumns.contentType') }}</span><span>{{ t('endpoint.statusColumns.headers') }}</span>
               </div>
               <div
                 v-for="r in responses"
@@ -432,17 +450,17 @@ async function copyCode(text: string): Promise<void> {
                 </span>
                 <span class="scell sdesc">
                   <template v-if="r.unresolvable">
-                    引用无法解析：{{ shortRefName(r.ref) }}
+                    {{ t('endpoint.refUnresolvable', { name: shortRefName(r.ref) }) }}
                   </template>
                   <template v-else>{{ r.description || '—' }}</template>
                 </span>
                 <span class="scell sct">
                   <template v-if="r.unresolvable">—</template>
-                  <template v-else-if="!r.mediaTypes.length"><span class="muted">无响应体</span></template>
+                  <template v-else-if="!r.mediaTypes.length"><span class="muted">{{ t('endpoint.noResponseBody') }}</span></template>
                   <template v-else>{{ r.mediaTypes.map((m) => m.contentType).join(', ') }}</template>
                 </span>
                 <span class="scell sct">
-                  <template v-if="!r.unresolvable && r.headers.length">{{ r.headers.length }} 个</template>
+                  <template v-if="!r.unresolvable && r.headers.length">{{ t('endpoint.headersCount', { count: r.headers.length }) }}</template>
                   <template v-else>—</template>
                 </span>
               </div>
@@ -451,7 +469,7 @@ async function copyCode(text: string): Promise<void> {
             <!-- 选中状态码的响应详情 -->
             <div v-if="respSelected" class="sec resp-detail">
               <div class="rb-head">
-                <span class="sec-title">响应 · {{ respSelected.status }}</span>
+                <span class="sec-title">{{ t('endpoint.response', { status: respSelected.status }) }}</span>
                 <el-select
                   v-if="respSelected.mediaTypes.length > 1"
                   v-model="respContentType"
@@ -461,38 +479,38 @@ async function copyCode(text: string): Promise<void> {
                   <el-option v-for="m in respSelected.mediaTypes" :key="m.contentType" :label="m.contentType" :value="m.contentType" />
                 </el-select>
                 <span v-else-if="respContentType" class="rb-ct-text">{{ respContentType }}</span>
-                <span v-if="respMedia?.info.refName" class="rb-model">模型：<code>{{ respMedia.info.refName }}</code></span>
+                <span v-if="respMedia?.info.refName" class="rb-model">{{ t('schema.model') }}：<code>{{ respMedia.info.refName }}</code></span>
               </div>
               <div v-if="respSelected.description" class="rb-desc">{{ respSelected.description }}</div>
 
               <!-- 响应 Header -->
               <div v-if="respSelected.headers.length" class="headers">
-                <div class="headers-title">响应 Header</div>
+                <div class="headers-title">{{ t('endpoint.responseHeaders') }}</div>
                 <span v-for="h in respSelected.headers" :key="h.key" class="sft-tag header-tag" :title="h.description || h.typeText">
                   <code>{{ h.name }}</code>{{ h.typeText ? ` · ${h.typeText}` : '' }}
                 </span>
               </div>
 
-              <div v-if="respSelected.unresolvable" class="notice warn">响应引用无法解析：{{ shortRefName(respSelected.ref) }}</div>
+              <div v-if="respSelected.unresolvable" class="notice warn">{{ t('endpoint.responseRefUnresolvable', { name: shortRefName(respSelected.ref) }) }}</div>
               <div v-else-if="respHasNoBody(respSelected)" class="notice muted">
-                该响应未声明内容（{{ respSelected.status === '204' ? '204 No Content' : '无响应体' }}）
+                {{ t('endpoint.noContent', { reason: respSelected.status === '204' ? t('endpoint.noContent204') : t('endpoint.noContentOther') }) }}
               </div>
               <template v-else-if="respMedia">
                 <!-- 字段结构在「响应参数」子标签展示，此处只给引导，避免重复 -->
                 <div v-if="respMedia.field && !respIsUnstructured" class="notice muted resp-structure-hint">
-                  响应结构：<code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
-                  <span class="notice-sub">· 字段详情见「响应参数」</span>
+                  {{ t('endpoint.responseStructure') }}：<code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
+                  <span class="notice-sub">{{ t('endpoint.seeResponseParams') }}</span>
                 </div>
                 <div v-else-if="respMedia.field" class="unstructured">
-                  <span class="unstructured-label">类型</span>
+                  <span class="unstructured-label">{{ t('schema.type') }}</span>
                   <code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
-                  <span v-for="(t, i) in fieldConstraintItems(respMedia.field)" :key="i" class="sft-tag" :title="t.raw || t.label">{{ t.label }}</span>
+                  <span v-for="(tag, i) in fieldConstraintItems(respMedia.field).map(constraintTag)" :key="i" class="sft-tag" :title="tag.raw || tagText(tag)">{{ tagText(tag) }}</span>
                   <span v-if="respMedia.field.description" class="unstructured-desc">{{ respMedia.field.description }}</span>
                 </div>
-                <div v-else class="notice">该响应未声明 Schema，不推测数据结构</div>
+                <div v-else class="notice">{{ t('endpoint.noResponseSchema') }}</div>
                 <SchemaExample
                   v-if="respMedia"
-                  :title="`响应示例 · ${respSelected.status} · ${respContentType}`"
+                  :title="t('endpoint.responseExample', { status: respSelected.status, type: respContentType })"
                   :text="respExample.text"
                   :source="respExample.source"
                   :reason="respExample.reason"
@@ -502,18 +520,18 @@ async function copyCode(text: string): Promise<void> {
           </el-tab-pane>
 
           <!-- ===================== 响应参数 ===================== -->
-          <el-tab-pane v-if="docSectionTabs.includes('schema')" label="响应参数" name="schema">
+          <el-tab-pane v-if="docSectionTabs.includes('schema')" :label="t('endpoint.sections.schema')" name="schema">
             <el-radio-group v-model="respStatus" size="small" class="resp-switch">
               <el-radio-button v-for="r in responses" :key="r.status" :value="r.status">{{ r.status }}</el-radio-button>
             </el-radio-group>
             <div v-if="respSelected && !respSelected.unresolvable && respSelected.mediaTypes.length > 1" class="resp-ct-row">
-              <span class="muted">Content-Type：</span>
+              <span class="muted">{{ t('endpoint.contentType') }}</span>
               <el-radio-group v-model="respContentType" size="small">
                 <el-radio-button v-for="m in respSelected.mediaTypes" :key="m.contentType" :value="m.contentType">{{ m.contentType }}</el-radio-button>
               </el-radio-group>
             </div>
-            <div v-if="respSelected?.unresolvable" class="notice warn">响应引用无法解析：{{ shortRefName(respSelected.ref) }}</div>
-            <div v-else-if="respSelected && respHasNoBody(respSelected)" class="notice muted">该响应无响应体</div>
+            <div v-if="respSelected?.unresolvable" class="notice warn">{{ t('endpoint.responseRefUnresolvable', { name: shortRefName(respSelected.ref) }) }}</div>
+            <div v-else-if="respSelected && respHasNoBody(respSelected)" class="notice muted">{{ t('endpoint.responseBodyNone') }}</div>
             <template v-else-if="respMedia">
               <SchemaFieldTable
                 v-if="respMedia.field && !respIsUnstructured"
@@ -522,17 +540,17 @@ async function copyCode(text: string): Promise<void> {
                 :default-expand-depth="2"
               />
               <div v-else-if="respMedia.field" class="unstructured">
-                <span class="unstructured-label">类型</span>
+                <span class="unstructured-label">{{ t('schema.type') }}</span>
                 <code class="ptype">{{ fieldTypeLabel(respMedia.field) }}</code>
               </div>
-              <div v-else class="notice">该响应未声明 Schema，不推测数据结构</div>
+              <div v-else class="notice">{{ t('endpoint.noResponseSchema') }}</div>
             </template>
           </el-tab-pane>
         </el-tabs>
-        <div v-else class="notice">该接口未声明参数、请求体与响应</div>
+        <div v-else class="notice">{{ t('endpoint.noDeclaration') }}</div>
       </el-tab-pane>
 
-      <el-tab-pane label="调试" name="debug">
+      <el-tab-pane :label="t('endpoint.tabs.debug')" name="debug">
         <TryItOut
           v-model:base-url="baseUrl"
           v-model:request-path="requestPath"
@@ -540,17 +558,17 @@ async function copyCode(text: string): Promise<void> {
         />
       </el-tab-pane>
 
-      <el-tab-pane label="Open" name="open">
+      <el-tab-pane :label="t('endpoint.tabs.open')" name="open">
         <div class="code-card">
           <div class="code-head">
-            <span class="code-lang">OpenAPI Operation</span>
-            <el-button size="small" text :icon="CopyDocument" @click="copyCode(operationJson)">复制</el-button>
+            <span class="code-lang">{{ t('endpoint.codeLang.openapi') }}</span>
+            <el-button size="small" text :icon="CopyDocument" @click="copyCode(operationJson)">{{ t('common.copy') }}</el-button>
           </div>
           <pre class="code-body">{{ operationJson }}</pre>
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="Script" name="script">
+      <el-tab-pane :label="t('endpoint.tabs.script')" name="script">
         <el-alert
           v-if="scriptAddressError"
           class="script-address-error"
@@ -563,7 +581,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">cURL</span>
-                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.curl)">复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.curl)">{{ t('common.copy') }}</el-button>
               </div>
               <pre class="code-body">{{ scripts.curl }}</pre>
             </div>
@@ -572,7 +590,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">Python requests</span>
-                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.python)">复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.python)">{{ t('common.copy') }}</el-button>
               </div>
               <pre class="code-body">{{ scripts.python }}</pre>
             </div>
@@ -581,7 +599,7 @@ async function copyCode(text: string): Promise<void> {
             <div class="code-card">
               <div class="code-head">
                 <span class="code-lang">JavaScript fetch</span>
-                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.javascript)">复制</el-button>
+                <el-button size="small" text :icon="CopyDocument" @click="copyCode(scripts.javascript)">{{ t('common.copy') }}</el-button>
               </div>
               <pre class="code-body">{{ scripts.javascript }}</pre>
             </div>
