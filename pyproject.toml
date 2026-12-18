@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yaodoc"
-version = "0.4.0"
+version = "0.5.0"
 description = "YaoDoc：面向 FastAPI、Flask 和 Django 的 OpenAPI 文档、在线调试与多服务聚合工具"
 readme = "README.md"
 requires-python = ">=3.9"

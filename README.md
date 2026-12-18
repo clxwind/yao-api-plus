@@ -8,8 +8,6 @@
 
 YaoDoc is a self-hosted OpenAPI documentation and API debugging tool for Python, for FastAPI, Flask, and Django. It brings the convenient, batteries-included experience of Knife4j to a custom Vue 3 + Element Plus interface: read your API reference, inspect nested Schemas, debug real requests, explore large responses in a lossless JSON viewer, and export documentation. The UI, themes, and language resources are bundled and work offline. YaoDoc is not an official Knife4j project and is not affiliated with its maintainers.
 
-> **Release status:** the latest version published on PyPI is **0.4.0**. The `main` branch also contains unreleased work planned for v0.5.0, including the Chinese/English UI, the new JSON response viewer, and the English showcase. These features are not part of the published 0.4.0 package yet; install from GitHub source below to try the current repository. v0.5.0 has not been released.
-
 ## Product preview
 
 ![YaoDoc English API reference showing nested schemas, constraints, and object arrays](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/overview-en.png)

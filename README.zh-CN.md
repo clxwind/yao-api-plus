@@ -8,8 +8,6 @@
 
 YaoDoc 是一个可自托管的 Python OpenAPI 文档与 API 调试工具，面向 FastAPI、Flask 和 Django。它借鉴 Knife4j 的开箱即用体验，以自研的 Vue 3 + Element Plus 界面提供接口文档、嵌套 Schema 浏览、真实请求调试、无损 JSON 响应查看器与文档导出；界面、主题和语言资源随包内置并可离线使用。YaoDoc 不是 Knife4j 官方项目，也不代表其维护方。
 
-> **发行状态**：PyPI 最新已发布版本为 **0.4.0**。仓库 `main` 分支还包含计划在 v0.5.0 发布的中英文界面、新版 JSON 响应查看器、英文演示应用等未发行内容，它们**尚未包含在已发布的 0.4.0 包中**。想提前体验可按下文从 GitHub 源码安装；v0.5.0 尚未发布。
-
 ## 产品预览
 
 ![YaoDoc 中文接口文档：多层 DTO、可空字段、对象数组与约束](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/overview-zh.png)

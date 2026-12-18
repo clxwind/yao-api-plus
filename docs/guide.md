@@ -18,7 +18,7 @@ This is the complete usage and configuration guide for YaoDoc. For the product o
 
 ### Install from PyPI
 
-PyPI currently provides the published `0.4.0` release. The source installation below tracks the unreleased `main` branch.
+Install the `yaodoc` package and any optional extras you need. Package installs include the bundled frontend.
 
 ```bash
 pip install yaodoc

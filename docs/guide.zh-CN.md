@@ -18,7 +18,7 @@
 
 ### 从 PyPI 安装
 
-PyPI 当前提供已发布的 `0.4.0`；下方的源码安装跟踪尚未发行的 `main` 分支。
+安装 `yaodoc` 包及按需选择的可选 extras；安装包已包含内置前端。
 
 ```bash
 pip install yaodoc

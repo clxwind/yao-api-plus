@@ -5,7 +5,7 @@
 即可获得本土化的 API 文档体验。
 """
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .core import YaoDoc
 from .decorators import order
