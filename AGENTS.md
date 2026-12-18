@@ -6,10 +6,13 @@
 
 | 文件 | 主要职责 |
 | --- | --- |
-| `README.md` | 项目介绍、安装、使用方法、配置及迁移 |
+| `README.md` | 英文产品主页与快速入门：定位、核心能力、安装、最小示例、演示入口与文档导航（约 150–220 行） |
+| `README.zh-CN.md` | 简体中文产品主页与快速入门；与 `README.md` 同步，仅展示本语言的截图 |
+| `docs/guide.md` / `docs/guide.zh-CN.md` | 完整双语使用指南：框架接入、配置、CLI、部署、安全、迁移与限制，两版同步 |
+| `docs/development.md` | 开发维护文档：开发环境、联调、测试、构建、CI、版本、发行流程与仓库结构 |
+| `docs/` 下其他专题文档 | Schema 特性矩阵、JSON 查看器保真与限制、国际化设计、挂载路径调研等专门主题 |
 | `CHANGELOG.md` | 每个版本新增、优化、修复了什么 |
 | `LICENSE` | 完整版权与开源协议 |
-| `docs/` | 技术设计、详细调研、功能限制 |
 | Git Commit | 具体实现变化及修改历史 |
 | `AGENTS.md` | Coding AI 开发规范及协作要求 |
 
@@ -17,8 +20,9 @@
 
 - 使用者能感知的功能变化、优化与修复 → `CHANGELOG.md`；
 - 实现过程与技术细节 → Git Commit 与源码注释；
-- 安装、用法、配置、迁移方式 → `README.md`；
-- 设计方案、调研结论、完整限制清单 → `docs/`。
+- 产品定位、快速安装、最小快速开始、演示入口 → `README.md` 与 `README.zh-CN.md`（同步维护，保持精简）；
+- 完整框架接入、配置、CLI、部署、安全、迁移与限制 → `docs/guide.md` 与 `docs/guide.zh-CN.md`（同步维护），README 只做摘要与入口；
+- 开发、测试、构建、CI、版本、发行与仓库结构 → `docs/development.md`；具体设计、调研、特性矩阵与实测边界保留在相应 `docs/` 专题文档。
 
 ## 更新日志（CHANGELOG.md）
 
@@ -55,4 +59,4 @@
 - **验证命令**：Python 侧 `uv run ruff check .`、`uv run pytest`、`uv run python tests/smoke.py`；前端 `cd frontend && npm run typecheck && npm test`。按改动范围选择必要项，避免无谓的完整矩阵。
 - **依赖与范围**：不引入无关依赖，不改变既有默认行为，不夹带与本次任务无关的功能。
 - **国际化**：界面文案只写在 `frontend/src/i18n/messages/`（zh-CN 为键结构来源，en-US 必须满足同一结构，缺键在 typecheck 阶段报错），组件经 `useI18n()`、非组件模块经 `translate` / `formatMessage` 按当前语言渲染；不要在源码中硬编码界面文案，也不要翻译用户的 OpenAPI 内容（接口名、描述、分组名、字段、Schema、自定义 Markdown）。解析层（`schema-parse` / `baseUrl` / `request`）与 store 只产出稳定业务标识和结构化消息描述符（`MessageDescriptor`：键 + 参数），不得依赖当前语言、不得用翻译后的文本做状态或 key；语言切换必须保留已打开标签、调试输入、文件、响应与展开状态。导出用 `translatorFor(locale)` 锁定启动时的语言。长期约定见 `docs/i18n-design.md`。
-- **文档更新**：新增/变更配置写 README；新增调研或设计写 `docs/`；只有在使用者可感知时才写 CHANGELOG。
+- **文档更新**：`README.md` 与 `README.zh-CN.md` 是精简、对等的中英文产品主页与快速入门，顶部互相链接；两者只展示各自语言的三张截图（英文 README 使用 `overview-en.png` / `debug-en.png` / `dark-en.png`，中文 README 使用 `overview-zh.png` / `debug-zh.png` / `dark-zh.png`），继续使用 GitHub 与 PyPI 均可访问的公开绝对 URL。新增或变更详细配置、接入与限制时同步维护 `docs/guide.md` 与 `docs/guide.zh-CN.md`，README 不重复长篇细节；开发流程变化同步更新 `docs/development.md`。产品截图存于 `docs/images/`，仅作为仓库展示资源，不进入 wheel 或 sdist；打包规则保持 `README.md` 为 PyPI 项目说明、sdist 可包含必要 Markdown 文档但不包含截图。新增调研或设计写对应 `docs/` 专题文档；只有在使用者可感知时才写 CHANGELOG。

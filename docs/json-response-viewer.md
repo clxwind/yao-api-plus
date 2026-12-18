@@ -8,7 +8,8 @@
 ## 数据保真
 
 - 真实响应以 `Response.text()` 读取到的完整文本 `rawText` 为展示与复制的唯一事实来源。
-  它是浏览器按响应字符集解码后的文本，**不是网络层原始字节**，也不能还原传输时丢失的字节信息。
+  按 Fetch 标准，`Response.text()` 固定按 **UTF-8** 解码，不会根据响应声明的 `charset` 选择编码。
+  它是浏览器解码后的文本，**不是网络层原始字节**，也不能还原传输中丢失的字节信息或非 UTF-8 原始编码。
 - 旧 `TryResponse.data` 字段在界面中没有消费者，保留它会对同一响应再做一次 `JSON.parse` 并多持有一份数据。
   现已移除，由查看器按需做无损解析；Mock 响应仍以 `JSON.stringify(exampleData, null, 2)` 生成 `rawText`，
   并保留 `mock: true` 与 `x-yaodoc-mock` 响应头。

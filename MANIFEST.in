@@ -1,5 +1,6 @@
 # Python package source needed to build and test from the source distribution.
 include CHANGELOG.md
+include README.zh-CN.md
 include THIRD_PARTY_LICENSES.md
 include AGENTS.md
 include run_example.py

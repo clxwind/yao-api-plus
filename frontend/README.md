@@ -1,5 +1,9 @@
 # YaoDoc 前端
 
+[English README](../README.md) · [简体中文 README](../README.zh-CN.md)
+
+[完整使用指南（English）](../docs/guide.md) · [完整使用指南（简体中文）](../docs/guide.zh-CN.md) · [开发维护指南](../docs/development.md)
+
 YaoDoc 的文档前端，使用 Vue 3、Vite、TypeScript、Pinia 与 Element Plus 自研界面。后端负责挂载构建产物及提供 OpenAPI / 文档配置 / 鉴权状态数据。
 
 当前实现范围包括：分组树与接口搜索、接口详情、Schema 字段树与请求/响应示例、在线调试与全局参数、无损 JSON 响应查看与请求体格式化、模拟响应、文档登录、自定义 Markdown 文档、多标签页状态、主题切换，以及 Markdown / HTML / Word / PDF 导出。
@@ -62,7 +66,7 @@ cd ..
 uv run python scripts/sync_ui_dist.py
 ```
 
-生产配置使用相对 `base: './'`，同一份产物可以挂载到任意合法 `mount_path`；`publicDir: false` 确保开发 Mock 不进入发布产物；`sourcemap: false` 确保生产 JS 不生成也不引用 source map。构建结果同步到 `src/yaodoc/ui/dist`，该目录随 Python 包分发，安装后无需 Node.js 或前端源码。
+生产配置使用相对 `base: './'`，同一份产物可以挂载到任意合法 `mount_path`；`publicDir: false` 确保开发 Mock 不进入发布产物；`sourcemap: false` 确保生产 JS 不生成也不引用 source map。构建结果同步到源码仓库的 `src/yaodoc/ui/dist`；wheel 安装后对应 `site-packages` 内的 `yaodoc/ui/dist`，随 Python 包分发，安装后无需 Node.js 或前端源码。
 
 `scripts/sync_ui_dist.py` 会校验 `index.html` 的相对资源引用、资源文件存在性，以及不存在 source map 文件或 `sourceMappingURL` 引用。
 
@@ -80,6 +84,10 @@ npm test            # vitest run
 前端测试覆盖 Base URL 解析、请求安全、Schema 解析、无损 JSON 解析 / 格式化、树视图双预算动态分页与字段显示预算（含 5,000 节点级真实页面末页可达性、5,000×150 字符字段无空预览、百万位数字 / 字符串 / 键名、单字段与单页累计字符限制、完整字段复制语义）、长字段查看对话框与 Raw 大文本分段阅读（文本分段边界完整覆盖、代理对安全、首尾段 / 跳转 / 完整复制）、紧凑节点路径（数组 / 点号 / JSON 字符串转义括号 / 长度保护 / 重复键独立）、Key / Value 布局结构、响应查看器交互与状态（含多标签隔离、翻页 / Raw 分段状态、顶部与底部共享分页状态、只滚动当前 `.doc-content`、对话框内部滚动重置、降级、安全文本渲染）、主内容区通用返回顶部（阈值显隐、平滑 / reduced-motion、目标容器切换与监听清理、中英文无障碍名称、多 Tab 滚动位置恢复同步）、存储隔离、语言识别与切换（含 Element Plus 文案同步、切换不丢失状态）、关键组件交互与实际构建产物契约。组件测试通过 `src/test/helpers.ts` 安装 Element Plus + Pinia + i18n 并默认固定为 zh-CN。
 
 响应查看器的阈值依据可用 `npx vite-node scripts/bench-json-viewer.ts` 复测；完整说明见 [docs/json-response-viewer.md](../docs/json-response-viewer.md)。
+
+## 文档维护
+
+产品主页与快速入门由根目录 `README.md`（英文）和 `README.zh-CN.md`（简体中文）承担，两版各只展示本语言的三张 `docs/images/` 产品截图；完整配置、部署与限制同步维护在 `docs/guide.md` 与 `docs/guide.zh-CN.md`；开发、测试、构建、同步和发行流程见 `docs/development.md`。前端实现或界面行为变化时，除更新前端 README 外，应按影响同步更新上述双语文档与必要的技术专题，避免在 README 重复长篇配置。文档职责细节见根目录 [AGENTS.md](../AGENTS.md)。
 
 ## 脚本
 
