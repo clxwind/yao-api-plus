@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessageBox, type UploadFile } from 'element-plus'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, Document } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import MethodBadge from './MethodBadge.vue'
 import ResponseBody from './ResponseBody.vue'
+import JsonBodyEditor from './JsonBodyEditor.vue'
+import RequestBodySchemaPanel from './RequestBodySchemaPanel.vue'
 import { formatJsonSource } from '@/utils/json-source'
 import {
   sendRequest,
@@ -22,6 +24,14 @@ import {
 import { describeFetchError } from '@/api/openapi'
 import { resolveAutomaticBaseUrl, resolveEffectiveBaseUrl, type BaseUrlContext } from '@/utils/baseUrl'
 import { isRef, generateExample } from '@/utils/schema'
+import {
+  detectBodyMedia as detectMode,
+  pickPreferredBodyMedia,
+  rawContentType,
+  selectDeclaredMediaType,
+  type BodyMode,
+  type RawType
+} from '@/utils/body-media'
 import {
   buildFieldNode,
   fieldConstraintItems,
@@ -46,8 +56,6 @@ const doc = useDocStore()
 const globalParams = useGlobalParamsStore()
 const { t, locale } = useI18n()
 
-type BodyMode = 'none' | 'form-data' | 'x-www-form-urlencoded' | 'raw' | 'binary'
-type RawType = 'text' | 'javascript' | 'json' | 'html' | 'xml'
 type ControlKind = 'text' | 'boolean' | 'enum'
 
 // ---------------------------------------------------------------------------
@@ -209,6 +217,7 @@ let isUnmounted = false
 const bodyMode = ref<BodyMode>('none')
 const rawType = ref<RawType>('json')
 const bodyText = ref('')
+const jsonEditorRef = ref<{ applyFormat: (next: string) => void } | null>(null)
 interface FormItem {
   key: string
   value: string
@@ -227,32 +236,24 @@ const requestBody = computed(() => resolvedBody.value?.body ?? null)
 const contentTypes = computed(() => (requestBody.value ? Object.keys(requestBody.value.content ?? {}) : []))
 const hasBody = computed(() => contentTypes.value.length > 0)
 
-function detectMode(ct: string): { mode: BodyMode; rawType: RawType } {
-  if (ct === 'multipart/form-data') return { mode: 'form-data', rawType: 'json' }
-  if (ct === 'application/x-www-form-urlencoded') return { mode: 'x-www-form-urlencoded', rawType: 'json' }
-  if (ct === 'application/json' || ct.endsWith('+json')) return { mode: 'raw', rawType: 'json' }
-  if (ct === 'application/xml' || ct === 'text/xml' || ct.endsWith('+xml')) return { mode: 'raw', rawType: 'xml' }
-  if (ct === 'text/html' || ct === 'application/html') return { mode: 'raw', rawType: 'html' }
-  if (ct === 'application/javascript') return { mode: 'raw', rawType: 'javascript' }
-  if (ct.startsWith('text/')) return { mode: 'raw', rawType: 'text' }
-  if (ct === 'application/octet-stream' || ct === '*/*' || ct.startsWith('image/') || ct.startsWith('video/') || ct.startsWith('audio/')) {
-    return { mode: 'binary', rawType: 'json' }
+/**
+ * The exact declaration key chosen for the current mode. All derived body
+ * consumers (auto example, bodyField, Schema reference, automatic
+ * Content-Type) use this single selection; there is no unrelated-media fallback.
+ */
+const selectedDeclaredType = computed<string | null>(() => {
+  if (bodyMode.value === 'none') return null
+  if (bodyMode.value === 'binary') {
+    return (
+      selectDeclaredMediaType(contentTypes.value, 'binary', rawType.value, binaryFile.value?.type || 'application/octet-stream') ??
+      null
+    )
   }
-  return { mode: 'raw', rawType: 'text' }
-}
-
-function rawContentType(type: RawType): string {
-  const map: Record<RawType, string> = {
-    text: 'text/plain',
-    javascript: 'application/javascript',
-    json: 'application/json',
-    html: 'text/html',
-    xml: 'application/xml'
-  }
-  return map[type]
-}
+  return selectDeclaredMediaType(contentTypes.value, bodyMode.value, rawType.value) ?? null
+})
 
 const selectedContentType = computed(() => {
+  if (selectedDeclaredType.value !== null) return selectedDeclaredType.value.trim()
   switch (bodyMode.value) {
     case 'none':
       return ''
@@ -268,11 +269,18 @@ const selectedContentType = computed(() => {
 })
 
 const currentMedia = computed(() => {
-  const content = requestBody.value?.content
-  if (!content) return null
-  return content[selectedContentType.value] ?? content[contentTypes.value[0] ?? '']
+  const key = selectedDeclaredType.value
+  if (key === null) return null
+  return requestBody.value?.content?.[key] ?? null
+})
+const selectedMediaInfo = computed(() => {
+  const key = selectedDeclaredType.value
+  if (key === null) return null
+  return resolvedBody.value?.mediaTypes.find((m) => m.contentType === key) ?? null
 })
 const bodyField = computed<FieldNode | null>(() => {
+  const resolvedField = selectedMediaInfo.value?.field
+  if (resolvedField) return resolvedField
   const media = currentMedia.value
   if (!media || media.schema === undefined) return null
   return buildFieldNode(media.schema as SchemaObject, doc.spec, '(root)', '$', undefined)
@@ -282,6 +290,32 @@ const bodySchema = computed<SchemaObject | null>(() => {
   return s && typeof s === 'object' ? (s as SchemaObject) : null
 })
 const isRawJson = computed(() => rawType.value === 'json')
+const schemaPanelOpen = ref(false)
+/** Schema reference for the JSON editor; same declared media selection as bodyField. */
+const schemaReference = computed<{ field: FieldNode; mediaType: string } | null>(() => {
+  if (bodyMode.value !== 'raw' || !isRawJson.value) return null
+  const info = selectedMediaInfo.value
+  if (!info?.field) return null
+  return { field: info.field, mediaType: info.contentType }
+})
+const schemaReferenceField = computed(() => schemaReference.value?.field ?? null)
+const schemaReferenceMediaType = computed(() => schemaReference.value?.mediaType ?? '')
+const schemaButtonTitle = computed(() =>
+  schemaReferenceField.value
+    ? schemaPanelOpen.value
+      ? t('try.hideBodySchema')
+      : t('try.showBodySchema')
+    : t('try.bodySchemaUnavailable')
+)
+
+function toggleSchemaPanel(): void {
+  if (!schemaReferenceField.value) return
+  schemaPanelOpen.value = !schemaPanelOpen.value
+}
+
+watch(schemaReferenceField, (field) => {
+  if (!field) schemaPanelOpen.value = false
+})
 
 // ---- 派生：响应示例（取首个 2xx/3xx，否则首个）----
 const responses = computed(() => props.endpoint.operation.responses ?? {})
@@ -401,6 +435,7 @@ function resetForm(): void {
   activeController?.abort()
   activeController = null
   requestSeq++
+  schemaPanelOpen.value = false
   sending.value = false
   response.value = null
   viewModePref.value = null
@@ -423,8 +458,8 @@ function resetForm(): void {
   for (const r of cookieRows.value) cookieValues[r.param.name] = ''
   requestPath.value = props.endpoint.path
 
-  const firstCt = contentTypes.value[0] ?? ''
-  const detected = detectMode(firstCt)
+  const preferredCt = pickPreferredBodyMedia(contentTypes.value)
+  const detected = detectMode(preferredCt ?? '')
   bodyMode.value = hasBody.value ? detected.mode : 'none'
   rawType.value = detected.rawType
   initBodyContent()
@@ -516,7 +551,8 @@ function formatBody(): void {
   // 仅调整空白 / 缩进：数字与字符串 token、成员顺序与重复键原样保留；失败或超限时保留用户输入
   const result = formatJsonSource(bodyText.value)
   if (result.ok) {
-    bodyText.value = result.formatted
+    if (jsonEditorRef.value) jsonEditorRef.value.applyFormat(result.formatted)
+    else bodyText.value = result.formatted
   } else {
     error.value = { key: result.reason === 'invalid' || result.reason === 'empty' ? 'try.invalidJson' : 'try.formatLimit' }
   }
@@ -808,12 +844,53 @@ watch([bodyMode, rawType], () => {
           </el-select>
         </div>
 
-        <!-- raw 编辑器 -->
+        <!-- raw 编辑器：JSON 使用 CodeMirror 6，其他文本类型保持普通多行输入 -->
         <template v-if="bodyMode === 'raw'">
-          <div class="try-body-bar">
-            <el-button v-if="isRawJson" size="small" text bg @click="formatBody">{{ t('try.format') }}</el-button>
+          <div v-if="isRawJson" class="try-body-bar">
+            <el-button
+              class="try-schema-toggle"
+              :class="{ active: schemaPanelOpen }"
+              size="small"
+              text
+              bg
+              :disabled="!schemaReferenceField"
+              :title="schemaButtonTitle"
+              :aria-expanded="schemaPanelOpen"
+              @click="toggleSchemaPanel"
+            >
+              <el-icon><Document /></el-icon>
+              <span>{{ schemaPanelOpen ? t('try.hideBodySchema') : t('try.bodySchema') }}</span>
+            </el-button>
+            <el-button class="try-format-button" size="small" text bg @click="formatBody">{{ t('try.format') }}</el-button>
           </div>
-          <el-input v-model="bodyText" type="textarea" class="try-body" spellcheck="false" :placeholder="isRawJson ? t('try.jsonBodyPlaceholder') : t('try.textBodyPlaceholder')" />
+          <div
+            v-if="isRawJson"
+            class="try-editor-layout"
+            :class="{ 'with-schema': schemaPanelOpen && schemaReferenceField }"
+          >
+            <div class="try-editor-pane">
+              <JsonBodyEditor
+                ref="jsonEditorRef"
+                v-model="bodyText"
+                :placeholder="t('try.jsonBodyPlaceholder')"
+                :aria-label="t('try.jsonBodyEditorLabel')"
+              />
+            </div>
+            <aside
+              v-if="schemaPanelOpen && schemaReferenceField"
+              class="try-schema-pane"
+            >
+              <RequestBodySchemaPanel :field="schemaReferenceField" :media-type="schemaReferenceMediaType" />
+            </aside>
+          </div>
+          <el-input
+            v-else
+            v-model="bodyText"
+            type="textarea"
+            class="try-body"
+            spellcheck="false"
+            :placeholder="t('try.textBodyPlaceholder')"
+          />
         </template>
 
         <!-- form / multipart 编辑器 -->
@@ -1021,8 +1098,38 @@ watch([bodyMode, rawType], () => {
 }
 .try-body-bar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   margin-bottom: 6px;
+}
+.try-body-bar :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.try-schema-toggle.active {
+  color: var(--yaodoc-primary);
+  background: var(--yaodoc-primary-soft);
+  border-color: var(--yaodoc-primary-soft);
+}
+.try-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+.try-editor-layout.with-schema {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+}
+.try-editor-pane,
+.try-schema-pane {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .try-editor-layout.with-schema {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .try-body :deep(textarea) {
   /* 请求体编辑器默认高度：原 rows=10 实测 205px（10 行 × 19.5px 行高 + 10px 内边距）+ 100px；

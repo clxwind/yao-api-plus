@@ -9,6 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import TryItOut from './TryItOut.vue'
 import ResponseBody from './ResponseBody.vue'
+import JsonBodyEditor from './JsonBodyEditor.vue'
 import { sendRequest } from '@/api/request'
 import type { TryRequestInput } from '@/api/request'
 import { setAuthToken } from '@/api/openapi'
@@ -19,6 +20,7 @@ import demoJson from '@/utils/__fixtures__/demo-openapi.json'
 import { useLocale } from '@/test/helpers'
 import { setLocale } from '@/i18n'
 import { significantTokens } from '@/utils/json-tokens'
+import type { EditorView } from '@codemirror/view'
 
 vi.mock('@/api/request', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/request')>()
@@ -75,6 +77,25 @@ async function setReal(wrapper: TryWrapper) {
 /** 读取模拟开关当前状态（true = 模拟响应） */
 function mockOn(wrapper: TryWrapper): boolean {
   return wrapper.findComponent({ name: 'ElSwitch' }).props('modelValue') as boolean
+}
+
+/** Access the real CodeMirror view exposed by JsonBodyEditor for input/assertions. */
+function jsonView(wrapper: TryWrapper): EditorView {
+  const editor = wrapper.findComponent(JsonBodyEditor)
+  if (!editor.exists()) throw new Error('JsonBodyEditor not mounted')
+  const view = (editor.vm as unknown as { getView: () => EditorView | null }).getView()
+  if (!view) throw new Error('CodeMirror view not ready')
+  return view
+}
+
+function jsonText(wrapper: TryWrapper): string {
+  return jsonView(wrapper).state.doc.toString()
+}
+
+async function setJsonText(wrapper: TryWrapper, text: string): Promise<void> {
+  const view = jsonView(wrapper)
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
+  await wrapper.vm.$nextTick()
 }
 
 beforeEach(() => {
@@ -140,7 +161,7 @@ describe('TryItOut · 初始化策略', () => {
     expect(mpRows[0].text()).toContain('选择文件')
     expect((mpRows[1].findAll('input')[1].element as HTMLInputElement).value).toBe('')
     const js = (await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))).wrapper
-    const body = (js.find('.try-body textarea').element as HTMLTextAreaElement).value
+    const body = jsonText(js)
     expect(body).toContain('"str_default": "hello"')
   })
 
@@ -581,12 +602,12 @@ describe('TryItOut · JSON 请求体无损格式化', () => {
 
   it('只调整空白与缩进：大整数 / 指数 / -0 / 小数 / 转义 / 重复键 / 成员顺序原样保留，并以同一文本发送', async () => {
     const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
-    const textarea = wrapper.find('.try-body textarea')
-    await textarea.setValue(BODY_INPUT)
-    await wrapper.find('.try-body-bar .el-button').trigger('click')
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(BODY_FORMATTED)
+    await setJsonText(wrapper, BODY_INPUT)
+    await wrapper.find('.try-format-button').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(jsonText(wrapper)).toBe(BODY_FORMATTED)
     // 有效 token 序列前后一致（仅空白变化）
-    expect(significantTokens((textarea.element as HTMLTextAreaElement).value)).toEqual(significantTokens(BODY_INPUT))
+    expect(significantTokens(jsonText(wrapper))).toEqual(significantTokens(BODY_INPUT))
     expect(wrapper.find('.el-alert--error').exists()).toBe(false)
 
     // 格式化不改变实际发送机制：发送的 body 就是格式化后的文本
@@ -598,12 +619,11 @@ describe('TryItOut · JSON 请求体无损格式化', () => {
 
   it('非法 JSON：保留原始输入并明确提示', async () => {
     const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
-    const textarea = wrapper.find('.try-body textarea')
     const invalid = '{"a":1,}'
-    await textarea.setValue(invalid)
-    await wrapper.find('.try-body-bar .el-button').trigger('click')
+    await setJsonText(wrapper, invalid)
+    await wrapper.find('.try-format-button').trigger('click')
     await wrapper.vm.$nextTick()
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(invalid)
+    expect(jsonText(wrapper)).toBe(invalid)
     expect(wrapper.find('.el-alert--error').text()).toContain('不是合法 JSON')
     expect(wrapper.find('.el-alert--error').text()).toContain('已保留原输入')
     wrapper.unmount()
@@ -611,14 +631,348 @@ describe('TryItOut · JSON 请求体无损格式化', () => {
 
   it('超过深度限制：保留原始输入并提示无法格式化', async () => {
     const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
-    const textarea = wrapper.find('.try-body textarea')
     const tooDeep = '['.repeat(201) + '1' + ']'.repeat(201)
-    await textarea.setValue(tooDeep)
-    await wrapper.find('.try-body-bar .el-button').trigger('click')
+    await setJsonText(wrapper, tooDeep)
+    await wrapper.find('.try-format-button').trigger('click')
     await wrapper.vm.$nextTick()
-    expect((textarea.element as HTMLTextAreaElement).value).toBe(tooDeep)
+    expect(jsonText(wrapper)).toBe(tooDeep)
     expect(wrapper.find('.el-alert--error').text()).toContain('无法格式化')
     expect(wrapper.find('.el-alert--error').text()).toContain('已保留原输入')
+    wrapper.unmount()
+  })
+})
+
+describe('TryItOut · JSON 编辑器与 Schema 字段参考', () => {
+  it('仅 raw JSON 使用 CodeMirror，其他 raw 文本类型仍使用普通 textarea', async () => {
+    const json = (await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))).wrapper
+    expect(json.find('.cm-editor').exists()).toBe(true)
+    expect(json.find('.try-body textarea').exists()).toBe(false)
+    expect(json.find('.try-format-button').exists()).toBe(true)
+    const txt = (await mountTry(endpointOf('/schema-tests/media/text-plain', 'post'))).wrapper
+    expect(txt.find('.cm-editor').exists()).toBe(false)
+    expect(txt.find('.try-body textarea').exists()).toBe(true)
+    expect(txt.find('.try-schema-toggle').exists()).toBe(false)
+  })
+
+  it('Schema 面板默认收起，可展开嵌套 DTO / 可空字段，并在非法 JSON 编辑时保持可读', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/nesting/employee', 'post'))
+    const toggle = wrapper.find('.try-schema-toggle')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('disabled')).toBeUndefined()
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('.try-schema-pane').exists()).toBe(false)
+    expect(toggle.text()).toContain('字段说明 / Schema')
+    await toggle.trigger('click')
+    const panel = wrapper.find('.rsp')
+    expect(panel.exists()).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(toggle.text()).toContain('收起字段说明')
+    expect(panel.text()).toContain('请求体字段说明')
+    expect(panel.text()).toContain('application/json')
+    expect(panel.text()).toContain('Employee')
+    expect(panel.text()).toContain('第一层：员工，内含联系方式（两层嵌套）')
+    const contactRow = panel.findAll('.sft-row').find((r) => r.text().includes('contact') && r.find('.sft-toggle').exists())
+    expect(contactRow).toBeTruthy()
+    await contactRow!.find('.sft-toggle').trigger('click')
+    await wrapper.vm.$nextTick()
+    const expanded = wrapper.find('.rsp').text()
+    expect(expanded).toContain('email')
+    expect(expanded).toContain('phone')
+    expect(expanded).toContain('string | null')
+    expect(expanded).toContain('address')
+    expect(expanded).toContain('手机号（可选）')
+    // 非法 JSON 只影响编辑器诊断，不影响右侧 Schema 定义
+    await setJsonText(wrapper, '{"id": ')
+    await vi.waitFor(() => expect(wrapper.find('.jbe-error').exists()).toBe(true), { timeout: 3000 })
+    expect(wrapper.find('.rsp').text()).toContain('contact')
+    expect(wrapper.find('.rsp').text()).toContain('email')
+    expect(jsonText(wrapper)).toBe('{"id": ')
+    await toggle.trigger('click')
+    expect(wrapper.find('.try-schema-pane').exists()).toBe(false)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
+  it('Schema 面板复用枚举 / 约束 / 组合类型展示，并使用声明的媒体类型与 Schema', async () => {
+    const enums = (await mountTry(endpointOf('/schema-tests/constraints/enums', 'post'))).wrapper
+    await enums.find('.try-schema-toggle').trigger('click')
+    const enumText = enums.find('.rsp').text()
+    expect(enumText).toContain('red')
+    expect(enumText).toContain('draft')
+    expect(enumText).toContain('published')
+    expect(enumText).toContain('枚举："red" | "green" | "blue"')
+    expect(enums.find('.rsp').findAll('.sft-tag').length).toBeGreaterThan(0)
+    enums.unmount()
+
+    const combo = (await mountTry(endpointOf('/schema-tests/combinators/cases', 'post'))).wrapper
+    await combo.find('.try-schema-toggle').trigger('click')
+    const comboText = combo.find('.rsp').text()
+    expect(comboText).toContain('anyOf')
+    expect(comboText).toContain('oneOf')
+    expect(comboText).toContain('Cat')
+    expect(comboText).toContain('Dog')
+    combo.unmount()
+
+    // A vendor +json media type still matches the JSON editor and keeps its declared media label.
+    const base = endpointOf('/schema-tests/defaults/showcase', 'post')
+    const vendor = {
+      ...base,
+      operation: {
+        ...base.operation,
+        requestBody: {
+          required: true,
+          content: {
+            'application/vnd.demo+json': {
+              schema: {
+                type: 'object',
+                description: 'Vendor payload',
+                properties: { special_field: { type: 'string', description: 'Vendor field' } }
+              }
+            }
+          }
+        }
+      }
+    } as unknown as Endpoint
+    const vendorWrap = (await mountTry(vendor)).wrapper
+    await vendorWrap.find('.try-schema-toggle').trigger('click')
+    expect(vendorWrap.find('.rsp').text()).toContain('application/vnd.demo+json')
+    expect(vendorWrap.find('.rsp').text()).toContain('special_field')
+    expect(vendorWrap.find('.rsp').text()).toContain('Vendor field')
+    vendorWrap.unmount()
+  })
+
+  it('当前媒体类型未声明 Schema 时入口禁用并给出说明', async () => {
+    const base = endpointOf('/schema-tests/defaults/showcase', 'post')
+    const noSchema = {
+      ...base,
+      operation: { ...base.operation, requestBody: { content: { 'application/json': {} } } }
+    } as unknown as Endpoint
+    const { wrapper } = await mountTry(noSchema)
+    const toggle = wrapper.find('.try-schema-toggle')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('title')).toContain('未声明')
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    await toggle.trigger('click')
+    expect(wrapper.find('.try-schema-pane').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('非法 JSON 仍可发送原始输入；不自动修复，也不新增强制阻止规则', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
+    const invalid = '{"a": 9007199254740993,}'
+    await setJsonText(wrapper, invalid)
+    await vi.waitFor(() => expect(wrapper.find('.jbe-error').exists()).toBe(true), { timeout: 3000 })
+    expect(jsonText(wrapper)).toBe(invalid)
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().body).toBe(invalid)
+    wrapper.unmount()
+  })
+})
+
+describe('TryItOut · 媒体类型规范化与确定性 Schema 选择', () => {
+  const showBase = endpointOf('/schema-tests/defaults/showcase', 'post')
+  const schemaFor = (field: string, description: string) => ({
+    type: 'object',
+    properties: { [field]: { type: 'string', description } }
+  })
+  function endpointWith(
+    entries: Array<[string, unknown | undefined]>
+  ): Endpoint {
+    const content: Record<string, Record<string, unknown>> = {}
+    for (const [contentType, schema] of entries) {
+      content[contentType] = schema === undefined ? {} : { schema }
+    }
+    return {
+      ...showBase,
+      operation: { ...showBase.operation, requestBody: { required: true, content } }
+    } as unknown as Endpoint
+  }
+  function headerValue(input: TryRequestInput, name: string): string | undefined {
+    return Object.entries(input.headers ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1]
+  }
+  async function sendAndCapture(wrapper: TryWrapper): Promise<TryRequestInput> {
+    sendMock.mockClear()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    return lastInput()
+  }
+  async function openSchema(wrapper: TryWrapper): Promise<string> {
+    await wrapper.find('.try-schema-toggle').trigger('click')
+    await wrapper.vm.$nextTick()
+    return wrapper.find('.rsp').text()
+  }
+  async function setRawType(wrapper: TryWrapper, value: string): Promise<void> {
+    const select = wrapper.findComponent('.try-raw-type') as unknown as {
+      vm: { $emit: (event: string, modelValue: string) => void }
+    }
+    select.vm.$emit('update:modelValue', value)
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+  }
+
+  it('1) canonical application/json: editor, generated example, Schema panel and auto Content-Type agree', async () => {
+    const { wrapper } = await mountTry(endpointWith([['application/json', schemaFor('canonicalField', 'canonical description')]]))
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toContain('"canonicalField"')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain('application/json')
+    expect(panel).toContain('canonicalField')
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe('application/json')
+    expect(input.body).toContain('"canonicalField"')
+    wrapper.unmount()
+  })
+
+  it('2) parameterized application/json: enters Raw + JSON and preserves charset in header and Schema label', async () => {
+    const ct = 'application/json; charset=utf-8'
+    const { wrapper } = await mountTry(endpointWith([[ct, schemaFor('charsetField', 'charset description')]]))
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toContain('"charsetField"')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain(ct)
+    expect(panel).toContain('charsetField')
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe(ct)
+    expect(input.body).toContain('"charsetField"')
+    wrapper.unmount()
+  })
+
+  it('3) vendor +json: enters Raw + JSON, uses its own schema/example and keeps the original media type', async () => {
+    const ct = 'application/vnd.demo+json; profile="v1"'
+    const { wrapper } = await mountTry(endpointWith([[ct, schemaFor('vendorField', 'vendor description')]]))
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toContain('"vendorField"')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain(ct)
+    expect(panel).toContain('vendorField')
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe(ct)
+    wrapper.unmount()
+  })
+
+  it('4) canonical beats parameterized canonical and vendor +json regardless of declaration order', async () => {
+    const { wrapper } = await mountTry(
+      endpointWith([
+        ['application/vnd.demo+json', schemaFor('vendorField', 'vendor')],
+        ['application/json; charset=utf-8', schemaFor('parameterizedField', 'parameterized')],
+        ['application/json', schemaFor('canonicalField', 'canonical')]
+      ])
+    )
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toContain('"canonicalField"')
+    expect(jsonText(wrapper)).not.toContain('vendorField')
+    expect(jsonText(wrapper)).not.toContain('parameterizedField')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain('application/json')
+    expect(panel).not.toContain('application/vnd.demo+json')
+    expect(panel).toContain('canonicalField')
+    expect(headerValue(await sendAndCapture(wrapper), 'Content-Type')).toBe('application/json')
+    wrapper.unmount()
+
+    const paramVsVendor = (
+      await mountTry(
+        endpointWith([
+          ['application/vnd.demo+json', schemaFor('vendorField', 'vendor')],
+          ['application/json; charset=utf-8', schemaFor('parameterizedField', 'parameterized')]
+        ])
+      )
+    ).wrapper
+    expect(jsonText(paramVsVendor)).toContain('"parameterizedField"')
+    const p2 = await openSchema(paramVsVendor)
+    expect(p2).toContain('application/json; charset=utf-8')
+    expect(p2).toContain('parameterizedField')
+    expect(headerValue(await sendAndCapture(paramVsVendor), 'Content-Type')).toBe('application/json; charset=utf-8')
+    paramVsVendor.unmount()
+  })
+
+  it('5) text/plain declared first, vendor JSON later: JSON is preferred consistently for example, Schema and header', async () => {
+    const { wrapper } = await mountTry(
+      endpointWith([
+        ['text/plain', schemaFor('textField', 'text')],
+        ['application/vnd.demo+json', schemaFor('vendorField', 'vendor')]
+      ])
+    )
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toContain('"vendorField"')
+    expect(jsonText(wrapper)).not.toContain('textField')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain('application/vnd.demo+json')
+    expect(panel).toContain('vendorField')
+    expect(panel).not.toContain('textField')
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe('application/vnd.demo+json')
+    expect(input.body).toContain('"vendorField"')
+    wrapper.unmount()
+  })
+
+  it('6) XML-only endpoint manually switched to JSON: no XML schema/example leaks into JSON; no-Schema state remains usable', async () => {
+    const { wrapper } = await mountTry(endpointWith([['application/xml', schemaFor('xmlField', 'xml')]]))
+    expect(wrapper.find('.cm-editor').exists()).toBe(false)
+    expect(wrapper.find('.try-raw-type').exists()).toBe(true)
+    expect((wrapper.find('.try-body textarea').element as HTMLTextAreaElement).value).toBe('')
+    await setRawType(wrapper, 'json')
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toBe('')
+    expect(jsonText(wrapper)).not.toContain('xmlField')
+    const toggle = wrapper.find('.try-schema-toggle')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('title')).toContain('未声明')
+    await toggle.trigger('click')
+    expect(wrapper.find('.try-schema-pane').exists()).toBe(false)
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe('application/json')
+    expect(input.body).toBe('')
+    wrapper.unmount()
+  })
+
+  it('7) declared JSON media without Schema: editor stays available, no example/Schema, no unrelated fallback', async () => {
+    const { wrapper } = await mountTry(
+      endpointWith([
+        ['application/vnd.no-schema+json', undefined],
+        ['application/xml', schemaFor('xmlField', 'xml')]
+      ])
+    )
+    expect(wrapper.find('.cm-editor').exists()).toBe(true)
+    expect(jsonText(wrapper)).toBe('')
+    const toggle = wrapper.find('.try-schema-toggle')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    expect(toggle.attributes('title')).toContain('未声明')
+    await setJsonText(wrapper, '{"manual":true}')
+    expect(jsonText(wrapper)).toBe('{"manual":true}')
+    expect(wrapper.find('.try-schema-pane').exists()).toBe(false)
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe('application/vnd.no-schema+json')
+    expect(input.body).toBe('{"manual":true}')
+    wrapper.unmount()
+  })
+
+  it('8) already edited raw body survives switching raw type and body mode; JSON returns with the same schema and text', async () => {
+    const { wrapper } = await mountTry(endpointWith([['application/json; charset=utf-8', schemaFor('originalField', 'original')]]))
+    await setJsonText(wrapper, '{"manual":1}')
+    await setRawType(wrapper, 'text')
+    expect(wrapper.find('.cm-editor').exists()).toBe(false)
+    expect((wrapper.find('.try-body textarea').element as HTMLTextAreaElement).value).toBe('{"manual":1}')
+    await setRawType(wrapper, 'xml')
+    expect((wrapper.find('.try-body textarea').element as HTMLTextAreaElement).value).toBe('{"manual":1}')
+    await setRawType(wrapper, 'json')
+    expect(jsonText(wrapper)).toBe('{"manual":1}')
+    const panel = await openSchema(wrapper)
+    expect(panel).toContain('application/json; charset=utf-8')
+    expect(panel).toContain('originalField')
+    expect(headerValue(await sendAndCapture(wrapper), 'Content-Type')).toBe('application/json; charset=utf-8')
+    wrapper.unmount()
+  })
+
+  it('keeps the existing protocol Content-Type precedence and other manual request headers', async () => {
+    const { wrapper, gp } = await mountTry(endpointWith([['application/json; charset=utf-8', schemaFor('originalField', 'original')]]))
+    gp.add({ name: 'Content-Type', value: 'application/custom', type: 'header' })
+    gp.add({ name: 'X-Manual', value: 'kept', type: 'header' })
+    const input = await sendAndCapture(wrapper)
+    expect(headerValue(input, 'Content-Type')).toBe('application/json; charset=utf-8')
+    expect(headerValue(input, 'X-Manual')).toBe('kept')
+    expect(Object.keys(input.headers ?? {}).filter((k) => k.toLowerCase() === 'content-type')).toHaveLength(1)
     wrapper.unmount()
   })
 })

@@ -75,6 +75,18 @@ body {
   --yaodoc-primary-soft: #dbeafe; /* 选中/激活浅底 */
   --yaodoc-primary-soft2: #eff6ff; /* hover 浅底 */
   --yaodoc-primary-border: #1677ff; /* 激活左边框 */
+  --yaodoc-tab-active-bg: #c7e0ff; /* 顶部接口标签选中底色（比 primary-soft 更深） */
+  --yaodoc-tab-active-fg: #0057df; /* 活动标签标题 / 关闭图标前景（对选中底色 ≥ 4.5:1） */
+  --yaodoc-tab-active-border: #1677ff; /* 活动标签关键边界（对选中底色 ≥ 3:1） */
+  --yaodoc-editor-selection-bg: #c9e0ff; /* JSON 编辑器绘制选区（区别于当前行底色） */
+  --yaodoc-editor-active-line-bg: rgba(22, 119, 255, 0.07); /* 半透明当前行，避免遮住绘制选区 */
+  /* JSON 编辑器专属语法前景：在普通行 / 当前行 / 非当前选区行 / 当前选区行四种背景上均 ≥ 4.5:1 */
+  --yaodoc-json-key: #0052da;
+  --yaodoc-json-str: #006d25;
+  --yaodoc-json-num: #964800;
+  --yaodoc-json-bool: #783ac4;
+  --yaodoc-json-null: #535f6c;
+  --yaodoc-json-punct: #575e6c;
   --yaodoc-bg: #eef4ff; /* 主区：明显冷蓝灰 */
   --yaodoc-aside-bg: #f5f8ff; /* 侧边：淡蓝 */
   --yaodoc-panel: #f8fbff; /* 顶部：更淡的蓝色 */
@@ -99,6 +111,17 @@ body {
   --yaodoc-primary-soft: #d1f0dd;
   --yaodoc-primary-soft2: #e9f7ef;
   --yaodoc-primary-border: #18a058;
+  --yaodoc-tab-active-bg: #b7e7cc;
+  --yaodoc-tab-active-fg: #007129;
+  --yaodoc-tab-active-border: #089048;
+  --yaodoc-editor-selection-bg: #bde9cf;
+  --yaodoc-editor-active-line-bg: rgba(24, 160, 88, 0.07);
+  --yaodoc-json-key: #0053db;
+  --yaodoc-json-str: #006e26;
+  --yaodoc-json-num: #974900;
+  --yaodoc-json-bool: #793bc5;
+  --yaodoc-json-null: #54606d;
+  --yaodoc-json-punct: #585f6d;
   --yaodoc-bg: #e9f6ef;
   --yaodoc-aside-bg: #f2faf6;
   --yaodoc-panel: #f6fbf8;
@@ -123,6 +146,17 @@ body {
   --yaodoc-primary-soft: #fcd5de;
   --yaodoc-primary-soft2: #feebef;
   --yaodoc-primary-border: #f04866;
+  --yaodoc-tab-active-bg: #f9c2d0;
+  --yaodoc-tab-active-fg: #b40c2a;
+  --yaodoc-tab-active-border: #d9314f;
+  --yaodoc-editor-selection-bg: #f9c4d1;
+  --yaodoc-editor-active-line-bg: rgba(240, 72, 102, 0.06);
+  --yaodoc-json-key: #004ad2;
+  --yaodoc-json-str: #00651d;
+  --yaodoc-json-num: #8e4000;
+  --yaodoc-json-bool: #7133bd;
+  --yaodoc-json-null: #4c5865;
+  --yaodoc-json-punct: #505765;
   --yaodoc-bg: #fdeef2;
   --yaodoc-aside-bg: #fff5f7;
   --yaodoc-panel: #fff8fa;
@@ -147,6 +181,17 @@ body {
   --yaodoc-primary-soft: rgba(22, 104, 220, 0.18);
   --yaodoc-primary-soft2: rgba(22, 104, 220, 0.1);
   --yaodoc-primary-border: #1668dc;
+  --yaodoc-tab-active-bg: #263f63;
+  --yaodoc-tab-active-fg: #e6e6e6;
+  --yaodoc-tab-active-border: #4c88e8;
+  --yaodoc-editor-selection-bg: #2b3f5e;
+  --yaodoc-editor-active-line-bg: rgba(74, 134, 230, 0.09);
+  --yaodoc-json-key: #7ab4ff;
+  --yaodoc-json-str: #61c58e;
+  --yaodoc-json-num: #f0a55a;
+  --yaodoc-json-bool: #c3a0ff;
+  --yaodoc-json-null: #b1b1b1;
+  --yaodoc-json-punct: #b1b1b1;
   --yaodoc-bg: #0f0f0f;
   --yaodoc-aside-bg: #1a1a1a;
   --yaodoc-panel: #1d1d1d;

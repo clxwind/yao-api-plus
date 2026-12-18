@@ -182,6 +182,102 @@
   color: var(--yaodoc-muted);
 }
 
+/* 紧凑变体：保留全部字段信息，改为可换行的紧凑行布局，供调试区较窄的 Schema 侧栏复用。
+   第一行优先放字段名称 / 类型 / 必填 / 可空，默认值、说明与枚举约束标签紧随其后并按需换行。 */
+.sft--compact {
+  font-size: 12px;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.sft--compact .sft-head {
+  display: none;
+}
+.sft--compact .sft-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding-top: 8px;
+  padding-right: 8px;
+  padding-bottom: 8px;
+}
+.sft--compact .sft-row .sft-name {
+  order: 1;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.sft--compact .sft-row .sft-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sft--compact .sft-row .sft-type {
+  order: 2;
+  flex: 0 0 auto;
+}
+.sft--compact .sft-row .sft-req {
+  order: 3;
+  flex: 0 0 auto;
+}
+.sft--compact .sft-row .sft-null {
+  order: 4;
+  flex: 0 0 auto;
+}
+.sft--compact .sft-row .sft-default {
+  order: 5;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sft--compact .sft-row .sft-desc {
+  order: 6;
+  flex: 1 1 140px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 5px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.sft--compact .sft-desc-text {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.sft--compact .sft-tag {
+  margin-top: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+.sft--compact .sft-k {
+  flex: none;
+  margin-right: 3px;
+  color: var(--yaodoc-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.sft--compact .sft-req,
+.sft--compact .sft-null {
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.sft--compact .sft-group {
+  flex-wrap: wrap;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  padding-right: 8px;
+  gap: 3px 6px;
+}
+
 /* 示例 / 代码 token 颜色（各主题共用，暗色下适当提亮） */
 :root {
   --yaodoc-tok-key: #1677ff;

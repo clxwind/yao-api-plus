@@ -14,7 +14,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@element-plus/icons-vue": "^2.3.1",
+    "@lezer/highlight": "^1.2.5",
     "axios": "^1.7.2",
     "docx": "^9.5.1",
     "element-plus": "^2.7.6",

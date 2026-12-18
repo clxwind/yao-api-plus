@@ -34,8 +34,10 @@ const props = withDefaults(
     mode?: 'request' | 'response'
     /** 默认展开层级：depth < defaultExpandDepth 的节点默认展开（根为 0） */
     defaultExpandDepth?: number
+    /** 紧凑两行布局：用于窄侧栏（如调试区 Schema 参考），不显示六列表头 */
+    compact?: boolean
   }>(),
-  { mode: 'request', defaultExpandDepth: 1 }
+  { mode: 'request', defaultExpandDepth: 1, compact: false }
 )
 
 type CombinatorKey = 'allOf' | 'anyOf' | 'oneOf'
@@ -325,7 +327,7 @@ const isEmpty = computed(() => rows.value.length === 0)
 </script>
 
 <template>
-  <div class="sft">
+  <div class="sft" :class="{ 'sft--compact': compact }">
     <div v-if="isEmpty" class="sft-empty">{{ t('schema.empty') }}</div>
     <template v-else>
       <div class="sft-head">
@@ -359,9 +361,14 @@ const isEmpty = computed(() => rows.value.length === 0)
           <span class="sft-cell sft-type">
             <code :class="{ 'is-warn': row.node.kind === 'recursive' || row.node.kind === 'unresolvable' }" :title="typeText(row.node)">{{ typeText(row.node) }}</code>
           </span>
-          <span class="sft-cell sft-req" :class="{ on: row.node.required === true }">{{ requiredText(row.node) }}</span>
-          <span class="sft-cell sft-null" :class="{ on: row.node.nullable === true }">{{ nullableText(row.node) }}</span>
+          <span class="sft-cell sft-req" :class="{ on: row.node.required === true }">
+            <span v-if="compact" class="sft-k">{{ t('endpoint.columns.required') }}</span>{{ requiredText(row.node) }}
+          </span>
+          <span class="sft-cell sft-null" :class="{ on: row.node.nullable === true }">
+            <span v-if="compact" class="sft-k">{{ t('endpoint.columns.nullable') }}</span>{{ nullableText(row.node) }}
+          </span>
           <span class="sft-cell sft-default">
+            <span v-if="compact" class="sft-k">{{ t('endpoint.columns.default') }}</span>
             <code v-if="row.node.default.has" :title="defaultText(row.node)">{{ defaultText(row.node) }}</code>
             <template v-else>—</template>
           </span>

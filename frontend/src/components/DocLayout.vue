@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { Search, Menu, Brush, Download, Lock } from '@element-plus/icons-vue'
-import { useDocStore } from '@/store/doc'
+import { HOME_TAB_ID, useDocStore } from '@/store/doc'
 import { useUiStore, THEMES } from '@/store/ui'
 import { currentLocale, formatMessage, translatorFor, useI18n } from '@/i18n'
 import GroupTree from './GroupTree.vue'
@@ -22,6 +22,7 @@ import {
   safeFileName
 } from '@/utils/export-md'
 import { buildFullDocx, buildEndpointDocx } from '@/utils/export-docx'
+import { tabDomId, tabPanelDomId } from '@/utils/tab-a11y'
 
 const doc = useDocStore()
 const ui = useUiStore()
@@ -204,14 +205,24 @@ function onExport(cmd: string): void {
         <template v-else>
           <DocTabs />
           <div ref="contentRef" class="doc-content">
-            <HomeView v-if="doc.isHomeActive" />
-            <GlobalParamsView v-else-if="doc.isGlobalParamsActive" />
+            <HomeView
+              v-show="doc.isHomeActive"
+              :id="tabPanelDomId(HOME_TAB_ID)"
+              role="tabpanel"
+              :aria-labelledby="tabDomId(HOME_TAB_ID)"
+              tabindex="0"
+            />
+            <GlobalParamsView v-if="doc.isGlobalParamsActive" />
             <CustomDocView v-else-if="doc.activeCustomDoc" :doc="doc.activeCustomDoc" />
             <EndpointDetail
               v-for="tab in doc.openTabs"
               :key="tab.id"
               v-show="doc.activeTabId === tab.id"
               :endpoint="tab"
+              :id="tabPanelDomId(tab.id)"
+              role="tabpanel"
+              :aria-labelledby="tabDomId(tab.id)"
+              tabindex="0"
             />
             <el-empty
               v-if="!doc.isHomeActive && !doc.isGlobalParamsActive && !doc.activeCustomDoc && !doc.activeEndpoint"

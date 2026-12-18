@@ -20,7 +20,7 @@ YaoDoc is a self-hosted OpenAPI documentation and API debugging tool for Python,
 - **Debug APIs in place.** Send real requests or switch an endpoint to a mock response. Use Path, Query, and Header parameters, JSON or text bodies, multipart file uploads, global Headers and Query parameters, and OpenAPI `servers` or a manual Base URL. Each endpoint tab keeps its own request, response, and viewing state.
 - **Inspect JSON without losing precision.** The Pretty tree offers syntax highlighting, expand/collapse, Pretty/Raw switching, and full-response copy. Big integers, duplicate keys, original number spellings, and string escapes stay intact. The displayed text is the browser-decoded response, not raw network bytes.
 - **Work with large responses.** Row-count and preview-character budgets drive dynamic pagination, with navigation at the top and bottom of each page. Oversized fields have a segmented field viewer; large Raw text has a plain-text segmented reader; a back-to-top button keeps long pages manageable. Conservative parse and render limits are built in.
-- **Format JSON request bodies losslessly.** Formatting changes whitespace and indentation only — not numbers, strings, duplicate keys, or member order.
+- **Edit and losslessly format JSON request bodies.** Raw + JSON mode offers syntax highlighting, line numbers, auto-indent, bracket matching, folding, undo/redo, and syntax diagnostics, with the raw text as the sole request source (line endings are normalized to LF by the editor model). A collapsible Schema reference shows the declared request body's nested fields, types, required/nullable state, defaults, enums, constraints, and combinators. Formatting changes whitespace and indentation only — not numbers, strings, duplicate keys, or member order — and has its own undo step.
 - **Use it in your language.** The interface and Element Plus texts are available in English and Simplified Chinese, with Default Blue, Green, Rose, and Dark themes. The frontend, language resources, and themes are bundled for offline use. Business OpenAPI content is not translated.
 - **Export and manage docs.** Export Markdown, HTML, or Word, or print to PDF; add custom Markdown docs; aggregate multiple OpenAPI services; protect the docs with HTTP Basic authentication; and mount the UI at a valid custom path. See the guide for security boundaries and limitations.
 
@@ -86,11 +86,11 @@ Open `http://localhost:8000/yaodoc/` to browse `/hello` and send a request from 
 
 `YaoDoc` accepts FastAPI and its subclasses. For Flask and Django, use the adapters below; passing a plain Starlette or other ASGI app to `YaoDoc` raises a clear error before routes are registered.
 
-## Debugging, Script, and dark theme
+## JSON request editor, Script, and dark theme
 
-![YaoDoc English debugger showing a real order response in the structured JSON viewer](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/debug-en.png)
+![YaoDoc English debugger showing the JSON request-body editor beside the request body Schema reference panel](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/debug-en.png)
 
-*Real request debugging: send a request, inspect status and headers, and browse the response as a structured tree with collapsed arrays and expanded objects.*
+*Writing a JSON request body: syntax highlighting, line numbers, folding, and undo/redo in the editor, with the endpoint's declared field types, constraints, and enums in the collapsible Schema reference beside it.*
 
 ![YaoDoc English dark theme showing the Script tab with generated cURL code](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/dark-en.png)
 

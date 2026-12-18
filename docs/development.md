@@ -104,7 +104,7 @@ yaodoc/
 ├── README.md / README.zh-CN.md  # Concise product home and quick start (English / Simplified Chinese)
 ├── CHANGELOG.md             # Additions, improvements, and fixes by release
 ├── src/yaodoc/              # Python package: auth / spec / config / aggregate / security / core / adapters / ui/dist
-├── frontend/                # Custom frontend source (Vue 3 + TypeScript + Element Plus), vitest tests, OpenAPI fixtures
+├── frontend/                # Custom frontend source (Vue 3 + TypeScript + Element Plus + CodeMirror 6), vitest tests, OpenAPI fixtures
 ├── example/                 # Demo apps: enterprise-management groups + schema_tests feature groups; English showcase
 ├── tests/                   # pytest unit / adapter / smoke tests
 ├── scripts/                 # Version bump / bundled UI sync / local release preflight

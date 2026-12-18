@@ -12,6 +12,7 @@ import EndpointDetail from './EndpointDetail.vue'
 import TryItOut from './TryItOut.vue'
 import ResponseBody from './ResponseBody.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
+import JsonBodyEditor from './JsonBodyEditor.vue'
 import { sendRequest } from '@/api/request'
 import { useDocStore, HOME_TAB_ID } from '@/store/doc'
 import { normalizeSpec } from '@/utils/openapi-normalize'
@@ -402,6 +403,123 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
     expect(wrapper.find('.backtop-btn').attributes('aria-label')).toBe('Back to top')
     useLocale('zh-CN')
     await wrapper.vm.$nextTick()
+    wrapper.unmount()
+  })
+
+  it('JSON 编辑器随接口标签独立保真：切换标签 / 语言 / 主题不丢内容，关闭标签销毁实例', async () => {
+    const ID_C = 'POST /schema-tests/nesting/employee'
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_B)
+    doc.openEndpoint(ID_C)
+    doc.activateTab(ID_B)
+    await wrapper.vm.$nextTick()
+    const tryOf = (id: string) => {
+      const t = wrapper.findAllComponents(TryItOut).find((w) => w.props('endpoint').id === id)
+      if (!t) throw new Error(`TryItOut not mounted: ${id}`)
+      return t
+    }
+    const viewOf = (id: string) => {
+      const editor = tryOf(id).findComponent(JsonBodyEditor)
+      const view = (editor.vm as unknown as { getView: () => import('@codemirror/view').EditorView | null }).getView()
+      if (!view) throw new Error(`editor view missing: ${id}`)
+      return view
+    }
+    const rawB = '{"z":9007199254740993,"z":1E+2,"neg":-0}'
+    const rawC = '{"nested": '
+    viewOf(ID_B).dispatch({ changes: { from: 0, to: viewOf(ID_B).state.doc.length, insert: rawB } })
+    viewOf(ID_C).dispatch({ changes: { from: 0, to: viewOf(ID_C).state.doc.length, insert: rawC } })
+    await wrapper.vm.$nextTick()
+    const bView = viewOf(ID_B)
+    const cView = viewOf(ID_C)
+    expect(bView.state.doc.toString()).toBe(rawB)
+    expect(cView.state.doc.toString()).toBe(rawC)
+
+    // Expand C's Schema panel while C is active, then switch to hidden B.
+    doc.activateTab(ID_C)
+    await wrapper.vm.$nextTick()
+    await tryOf(ID_C).find('.try-schema-toggle').trigger('click')
+    expect(tryOf(ID_C).find('.rsp').exists()).toBe(true)
+    doc.activateTab(ID_B)
+    await wrapper.vm.$nextTick()
+    expect(viewOf(ID_B)).toBe(bView)
+    expect(bView.state.doc.toString()).toBe(rawB)
+    expect(cView.state.doc.toString()).toBe(rawC)
+
+    // Language and theme changes preserve both raw documents, undo history and the panel state.
+    const bUndo = bView.state.doc.toString()
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(bView.state.doc.toString()).toBe(bUndo)
+    expect(cView.state.doc.toString()).toBe(rawC)
+    expect(tryOf(ID_C).find('.rsp').text()).toContain('Request body Schema')
+    document.documentElement.classList.add('dark')
+    await wrapper.vm.$nextTick()
+    expect(bView.state.doc.toString()).toBe(rawB)
+    expect(cView.state.doc.toString()).toBe(rawC)
+    expect(tryOf(ID_C).find('.try-schema-toggle').attributes('aria-expanded')).toBe('true')
+    document.documentElement.classList.remove('dark')
+
+    // Returning to C restores its editor + panel instance without resetting content.
+    doc.activateTab(ID_C)
+    await wrapper.vm.$nextTick()
+    expect(viewOf(ID_C)).toBe(cView)
+    expect(cView.state.doc.toString()).toBe(rawC)
+    expect(tryOf(ID_C).find('.rsp').text()).toContain('联系方式（第二层）')
+
+    // Closing the tab destroys that editor instance and disconnects its observers.
+    const destroySpy = vi.spyOn(cView, 'destroy')
+    doc.closeTab(ID_C)
+    await wrapper.vm.$nextTick()
+    expect(destroySpy).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAllComponents(TryItOut).some((w) => w.props('endpoint').id === ID_C)).toBe(false)
+    // Reopening creates a fresh instance rather than reviving stale hidden state.
+    doc.openEndpoint(ID_C)
+    doc.activateTab(ID_C)
+    await wrapper.vm.$nextTick()
+    expect(viewOf(ID_C)).not.toBe(cView)
+    expect(viewOf(ID_C).state.doc.toString()).not.toBe(rawC)
+
+    document.documentElement.classList.remove('dark')
+    useLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    wrapper.unmount()
+  })
+
+  it('links every rendered tab to its tabpanel with matching ids and accessible roles', async () => {
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_A)
+    doc.openEndpoint(ID_B)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    const tabs = wrapper.findAll('.doc-tabs [role="tab"]')
+    expect(tabs).toHaveLength(3)
+    for (const tab of tabs) {
+      const id = tab.attributes('id')
+      const controls = tab.attributes('aria-controls')
+      expect(id).toBeTruthy()
+      expect(controls).toBeTruthy()
+      const panel = wrapper.find(`[id="${controls}"]`)
+      expect(panel.exists()).toBe(true)
+      expect(panel.attributes('role')).toBe('tabpanel')
+      expect(panel.attributes('aria-labelledby')).toBe(id)
+      expect(panel.attributes('tabindex')).toBe('0')
+    }
+    const activeTab = wrapper.find('.doc-tabs [role="tab"][aria-selected="true"]')
+    expect(activeTab.attributes('data-tab-id')).toBe(ID_A)
+    const appPanels = wrapper
+      .findAll('[role="tabpanel"][aria-labelledby]')
+      .filter((p) => p.attributes('aria-labelledby')?.startsWith('yaodoc-tab-'))
+    expect(appPanels).toHaveLength(3) // Home + two endpoint panels (hidden ones use v-show)
+    const visiblePanels = appPanels.filter((p) => (p.element as HTMLElement).style.display !== 'none')
+    expect(visiblePanels).toHaveLength(1)
+    expect(visiblePanels[0].attributes('aria-labelledby')).toBe(activeTab.attributes('id'))
+    // Home is not closable and is the only tab in the sequence after all endpoints close.
+    doc.closeTab(ID_A)
+    doc.closeTab(ID_B)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAll('.doc-tabs [role="tab"]')).toHaveLength(1)
+    expect(wrapper.find('.doc-tabs [role="tab"]').attributes('tabindex')).toBe('0')
+    expect(wrapper.findAll('.doc-tabs .tab-close')).toHaveLength(0)
     wrapper.unmount()
   })
 })

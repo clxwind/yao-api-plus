@@ -20,7 +20,7 @@ YaoDoc 是一个可自托管的 Python OpenAPI 文档与 API 调试工具，面�
 - **在当前页面调试 API。** 默认发送真实请求，也可按接口切换模拟响应；支持 Path / Query / Header 参数、JSON 与文本请求体、multipart 文件上传、全局 Header / Query，以及 OpenAPI `servers` 或手动 Base URL。每个接口标签独立保留请求、响应与查看状态。
 - **无损查看 JSON 响应。** 结构化树支持语法高亮、展开 / 折叠、Pretty / Raw 切换与完整原文复制；保留大整数、重复键、原始数字写法和字符串转义。展示与复制仅针对浏览器解码后的响应文本，不是网络原始字节。
 - **从容阅读大响应。** 按行数与预览字符双预算动态分页，顶部和底部都有翻页入口；超长字段提供分段查看对话框，大体积 Raw 文本提供分段纯文本阅读，长页面还有返回顶部按钮。解析与渲染均有明确的保守上限。
-- **无损格式化 JSON 请求体。** 只调整空白与缩进，不改变数字、字符串、重复键或成员顺序。
+- **用 JSON 编辑器编写请求体，并无损格式化。** Raw + JSON 模式提供语法高亮、行号、自动缩进、括号匹配、折叠、撤销 / 重做与语法提示，原始文本仍是唯一发送来源（换行按编辑器模型统一为 LF）；可展开当前接口声明的「字段说明 / Schema」参考面板，查看嵌套字段、类型、必填 / 可空、默认值、枚举、约束与组合类型。格式化只调整空白与缩进，不改变数字、字符串、重复键或成员顺序，并作为独立步骤支持撤销。
 - **使用熟悉的语言与主题。** 界面与 Element Plus 文案支持简体中文和 English，内置默认蓝、翠绿、霞红、暗色四种主题；前端、语言资源与主题离线自包含。只翻译 YaoDoc 界面，不翻译业务 OpenAPI 内容。
 - **导出与管理文档。** 支持 Markdown、HTML、Word 导出与打印为 PDF；支持自定义 Markdown、多服务 OpenAPI 聚合、HTTP Basic 文档鉴权，以及将界面挂载到合法自定义路径。安全边界与限制详见使用指南。
 
@@ -86,11 +86,11 @@ uv run uvicorn main:app --reload
 
 `YaoDoc` 只接受 FastAPI 及其子类；传入纯 Starlette 或其他 ASGI 应用会在注册路由前明确报错。Flask 与 Django 请使用下方对应适配器。
 
-## 在线调试、Script 与暗色主题
+## JSON 请求体编辑器、Script 与暗色主题
 
-![YaoDoc 中文在线调试：真实订单响应与结构化 JSON 查看器](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/debug-zh.png)
+![YaoDoc 中文在线调试：JSON 请求体编辑器与请求体 Schema 字段参考面板](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/debug-zh.png)
 
-*真实请求调试：发送请求后查看状态、响应头，并以结构化树浏览响应；数组元素可折叠，对象与嵌套容器可展开。*
+*编写 JSON 请求体：编辑器提供语法高亮、行号、折叠与撤销 / 重做，右侧可按需展开当前接口声明的字段类型、约束与枚举说明。*
 
 ![YaoDoc 中文暗色主题：Script 页签生成 cURL 代码](https://raw.githubusercontent.com/clxwind/yaodoc/main/docs/images/dark-zh.png)
 
