@@ -2,7 +2,7 @@
 
 YaoDoc 的文档前端，使用 Vue 3、Vite、TypeScript、Pinia 与 Element Plus 自研界面。后端负责挂载构建产物及提供 OpenAPI / 文档配置 / 鉴权状态数据。
 
-当前实现范围包括：分组树与接口搜索、接口详情、Schema 字段树与请求/响应示例、在线调试与全局参数、模拟响应、文档登录、自定义 Markdown 文档、多标签页状态、主题切换，以及 Markdown / HTML / Word / PDF 离线导出。
+当前实现范围包括：分组树与接口搜索、接口详情、Schema 字段树与请求/响应示例、在线调试与全局参数、无损 JSON 响应查看与请求体格式化、模拟响应、文档登录、自定义 Markdown 文档、多标签页状态、主题切换，以及 Markdown / HTML / Word / PDF 导出。
 
 ## 工程结构
 
@@ -21,6 +21,7 @@ frontend/
 │   ├── utils/                  # Base URL 解析、Schema 解析/示例、导出等纯函数
 │   ├── App.vue / main.ts       # 入口
 │   └── **/*.spec.ts            # Vitest 单元与组件测试
+├── scripts/                    # 本地性能基准（如 JSON 查看器 bench-json-viewer.ts）
 ├── vite.config.ts              # 开发服务器、默认挂载路径与数据接口代理
 ├── vite.build.config.mts       # 生产构建：相对 base、关闭 source map
 ├── vitest.config.ts
@@ -76,7 +77,9 @@ npm run typecheck   # vue-tsc --noEmit
 npm test            # vitest run
 ```
 
-前端测试覆盖 Base URL 解析、请求安全、Schema 解析、存储隔离、语言识别与切换（含 Element Plus 文案同步、切换不丢失状态）、关键组件交互与实际构建产物契约。组件测试通过 `src/test/helpers.ts` 安装 Element Plus + Pinia + i18n 并默认固定为 zh-CN。
+前端测试覆盖 Base URL 解析、请求安全、Schema 解析、无损 JSON 解析 / 格式化、树视图双预算动态分页与字段显示预算（含 5,000 节点级真实页面末页可达性、5,000×150 字符字段无空预览、百万位数字 / 字符串 / 键名、单字段与单页累计字符限制、完整字段复制语义）、长字段查看对话框与 Raw 大文本分段阅读（文本分段边界完整覆盖、代理对安全、首尾段 / 跳转 / 完整复制）、紧凑节点路径（数组 / 点号 / JSON 字符串转义括号 / 长度保护 / 重复键独立）、Key / Value 布局结构、响应查看器交互与状态（含多标签隔离、翻页 / Raw 分段状态、顶部与底部共享分页状态、只滚动当前 `.doc-content`、对话框内部滚动重置、降级、安全文本渲染）、主内容区通用返回顶部（阈值显隐、平滑 / reduced-motion、目标容器切换与监听清理、中英文无障碍名称、多 Tab 滚动位置恢复同步）、存储隔离、语言识别与切换（含 Element Plus 文案同步、切换不丢失状态）、关键组件交互与实际构建产物契约。组件测试通过 `src/test/helpers.ts` 安装 Element Plus + Pinia + i18n 并默认固定为 zh-CN。
+
+响应查看器的阈值依据可用 `npx vite-node scripts/bench-json-viewer.ts` 复测；完整说明见 [docs/json-response-viewer.md](../docs/json-response-viewer.md)。
 
 ## 脚本
 

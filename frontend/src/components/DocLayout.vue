@@ -12,6 +12,7 @@ import GlobalParamsView from './GlobalParamsView.vue'
 import CustomDocView from './CustomDocView.vue'
 import LoginView from './LoginView.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
+import BackToTop from './BackToTop.vue'
 import {
   buildFullMarkdown,
   buildEndpointMarkdown,
@@ -39,6 +40,8 @@ watch(
     void nextTick(() => {
       if (contentRef.value) {
         contentRef.value.scrollTop = tabScrollPositions.get(newId) ?? 0
+        // 程序化恢复滚动位置后主动通知（浏览器也会派发 scroll）：同步返回顶部按钮等监听者的可见状态
+        contentRef.value.dispatchEvent(new Event('scroll'))
       }
     })
   }
@@ -215,6 +218,7 @@ function onExport(cmd: string): void {
               :description="t('common.selectEndpoint')"
             />
           </div>
+          <BackToTop :target="contentRef" />
         </template>
       </el-main>
     </el-container>
@@ -314,6 +318,7 @@ function onExport(cmd: string): void {
 .doc-main {
   display: flex;
   flex-direction: column;
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;

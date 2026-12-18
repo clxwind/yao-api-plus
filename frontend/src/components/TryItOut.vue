@@ -5,6 +5,8 @@ import { Delete } from '@element-plus/icons-vue'
 import { useDocStore } from '@/store/doc'
 import { useGlobalParamsStore } from '@/store/globalParams'
 import MethodBadge from './MethodBadge.vue'
+import ResponseBody from './ResponseBody.vue'
+import { formatJsonSource } from '@/utils/json-source'
 import {
   sendRequest,
   mockResponse,
@@ -176,6 +178,8 @@ const requestPath = defineModel<string>('requestPath', { default: '' })
 const useMock = ref(false)
 const sending = ref(false)
 const response = ref<TryResponse | null>(null)
+// 响应查看模式偏好属于当前接口实例：新响应到达时保留，组件销毁（关闭标签）时随之清除
+const viewModePref = ref<'pretty' | 'raw' | null>(null)
 // 错误 / 警告保存语言无关的消息描述符，模板按当前语言渲染（切换语言后随之更新）
 const error = ref<MessageDescriptor | null>(null)
 const warning = ref<MessageDescriptor | null>(null)
@@ -347,17 +351,6 @@ const resolvedUrl = computed(() => {
   })
 })
 
-const responseBodyText = computed(() => {
-  const d = response.value?.data
-  if (d == null) return ''
-  if (typeof d === 'string') return d
-  try {
-    return JSON.stringify(d, null, 2)
-  } catch {
-    return String(d)
-  }
-})
-
 /**
  * 跨域凭证提示：基于最终解析后的实际请求 URL（含手动 Base URL 或 servers 自动选中的外部服务器）判断跨源，
  * 若目标与文档不同源，全局/局部认证 Header 将发送给其他域。浏览器通常会因 CORS 拦截响应，
@@ -410,6 +403,7 @@ function resetForm(): void {
   requestSeq++
   sending.value = false
   response.value = null
+  viewModePref.value = null
   error.value = null
   warning.value = null
   // 手动 Base URL 留空 → 自动解析（servers → 部署前缀 → 当前站点）
@@ -519,10 +513,12 @@ function onFileChange(file: File | null): void {
 function formatBody(): void {
   error.value = null
   if (!isRawJson.value) return
-  try {
-    bodyText.value = JSON.stringify(JSON.parse(bodyText.value), null, 2)
-  } catch {
-    error.value = { key: 'try.invalidJson' }
+  // 仅调整空白 / 缩进：数字与字符串 token、成员顺序与重复键原样保留；失败或超限时保留用户输入
+  const result = formatJsonSource(bodyText.value)
+  if (result.ok) {
+    bodyText.value = result.formatted
+  } else {
+    error.value = { key: result.reason === 'invalid' || result.reason === 'empty' ? 'try.invalidJson' : 'try.formatLimit' }
   }
 }
 
@@ -884,10 +880,12 @@ watch([bodyMode, rawType], () => {
           </div>
         </div>
       </div>
-      <div class="try-resp-sec">
-        <div class="try-sec-title">{{ t('try.responseBody') }}</div>
-        <pre class="try-resp-body">{{ responseBodyText }}</pre>
-      </div>
+      <!-- 响应体：Pretty / Raw 查看器，以 rawText 为唯一事实来源；查看模式偏好按接口实例保留 -->
+      <ResponseBody
+        :response="response"
+        :mode-preference="viewModePref"
+        @update:mode-preference="viewModePref = $event"
+      />
     </div>
   </el-card>
 </template>
@@ -1145,18 +1143,5 @@ watch([bodyMode, rawType], () => {
   color: var(--yaodoc-subtext);
   word-break: break-all;
   font-family: 'SFMono-Regular', Consolas, monospace;
-}
-.try-resp-body {
-  background: var(--yaodoc-bg);
-  border-radius: 8px;
-  padding: 12px;
-  font-family: 'SFMono-Regular', Consolas, monospace;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--yaodoc-text);
-  overflow-x: auto;
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-all;
 }
 </style>

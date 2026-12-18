@@ -8,6 +8,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus, { ElMessageBox } from 'element-plus'
 import TryItOut from './TryItOut.vue'
+import ResponseBody from './ResponseBody.vue'
 import { sendRequest } from '@/api/request'
 import type { TryRequestInput } from '@/api/request'
 import { setAuthToken } from '@/api/openapi'
@@ -17,12 +18,13 @@ import type { Endpoint, OpenAPISpec } from '@/types/openapi'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
 import { useLocale } from '@/test/helpers'
 import { setLocale } from '@/i18n'
+import { significantTokens } from '@/utils/json-tokens'
 
 vi.mock('@/api/request', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/request')>()
   return {
     ...mod,
-    sendRequest: vi.fn().mockResolvedValue({ status: 200, statusText: 'OK', headers: {}, data: { ok: true }, durationMs: 1, mock: false })
+    sendRequest: vi.fn().mockResolvedValue({ status: 200, statusText: 'OK', headers: {}, rawText: '{\n  "ok": true\n}', durationMs: 1, mock: false })
   }
 })
 
@@ -510,10 +512,10 @@ describe('TryItOut · 界面语言与请求状态', () => {
     expect(sendMock).toHaveBeenCalledTimes(1)
     expect(lastInput()).toBe(inputBefore)
 
-    resolve({ status: 201, statusText: 'Created', headers: { 'content-type': 'application/json' }, data: { id: 7 }, durationMs: 12, mock: false })
+    resolve({ status: 201, statusText: 'Created', headers: { 'content-type': 'application/json' }, rawText: '{\n  "id": 7\n}', durationMs: 12, mock: false })
     await flushPromises()
     expect(wrapper.find('.try-status').text()).toContain('201 Created')
-    expect(wrapper.find('.try-resp-body').text()).toContain('"id": 7')
+    expect(wrapper.find('.jv').text()).toContain('"id": 7')
     expect(wrapper.find('.try-bar .el-button--primary').classes()).not.toContain('is-loading')
     expect(wrapper.find('.try-sec-title').text()).toBe('Response Headers')
     useLocale('zh-CN')
@@ -567,6 +569,147 @@ describe('TryItOut · 界面语言与请求状态', () => {
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('file')).toBeInstanceOf(File)
     useLocale('zh-CN')
+    wrapper.unmount()
+  })
+})
+
+describe('TryItOut · JSON 请求体无损格式化', () => {
+  const BODY_INPUT =
+    '{"z":9007199254740993,"z":1E+2,"neg":-0,"frac":1.50,"s":"\\u0041\\n","a":[1,2],"中文键":"<b>x</b>"}'
+  const BODY_FORMATTED =
+    '{\n  "z": 9007199254740993,\n  "z": 1E+2,\n  "neg": -0,\n  "frac": 1.50,\n  "s": "\\u0041\\n",\n  "a": [\n    1,\n    2\n  ],\n  "中文键": "<b>x</b>"\n}'
+
+  it('只调整空白与缩进：大整数 / 指数 / -0 / 小数 / 转义 / 重复键 / 成员顺序原样保留，并以同一文本发送', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
+    const textarea = wrapper.find('.try-body textarea')
+    await textarea.setValue(BODY_INPUT)
+    await wrapper.find('.try-body-bar .el-button').trigger('click')
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(BODY_FORMATTED)
+    // 有效 token 序列前后一致（仅空白变化）
+    expect(significantTokens((textarea.element as HTMLTextAreaElement).value)).toEqual(significantTokens(BODY_INPUT))
+    expect(wrapper.find('.el-alert--error').exists()).toBe(false)
+
+    // 格式化不改变实际发送机制：发送的 body 就是格式化后的文本
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalled())
+    expect(lastInput().body).toBe(BODY_FORMATTED)
+    wrapper.unmount()
+  })
+
+  it('非法 JSON：保留原始输入并明确提示', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
+    const textarea = wrapper.find('.try-body textarea')
+    const invalid = '{"a":1,}'
+    await textarea.setValue(invalid)
+    await wrapper.find('.try-body-bar .el-button').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(invalid)
+    expect(wrapper.find('.el-alert--error').text()).toContain('不是合法 JSON')
+    expect(wrapper.find('.el-alert--error').text()).toContain('已保留原输入')
+    wrapper.unmount()
+  })
+
+  it('超过深度限制：保留原始输入并提示无法格式化', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/defaults/showcase', 'post'))
+    const textarea = wrapper.find('.try-body textarea')
+    const tooDeep = '['.repeat(201) + '1' + ']'.repeat(201)
+    await textarea.setValue(tooDeep)
+    await wrapper.find('.try-body-bar .el-button').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe(tooDeep)
+    expect(wrapper.find('.el-alert--error').text()).toContain('无法格式化')
+    expect(wrapper.find('.el-alert--error').text()).toContain('已保留原输入')
+    wrapper.unmount()
+  })
+})
+
+describe('TryItOut · 响应查看器集成', () => {
+  const jsonResponse = (rawText: string, overrides: Record<string, unknown> = {}) => ({
+    status: 200,
+    statusText: 'OK',
+    headers: { 'content-type': 'application/json; charset=utf-8' as string },
+    rawText,
+    durationMs: 1,
+    mock: false,
+    ...overrides
+  })
+  const send = async (wrapper: TryWrapper) => {
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await flushPromises()
+  }
+
+  it('HTTP 错误状态下的响应体同样以 Pretty 正常展示，并显示实际 Content-Type 与文本大小', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    const raw = '{"error":{"code":500,"message":"boom"},"big":9007199254740993}'
+    sendMock.mockResolvedValueOnce(jsonResponse(raw, { status: 500, statusText: 'Internal Server Error' }))
+    await send(wrapper)
+    expect(wrapper.find('.try-status').text()).toContain('500 Internal Server Error')
+    const tree = wrapper.find('.jv')
+    expect(tree.exists()).toBe(true)
+    expect(tree.text()).toContain('"code"')
+    expect(tree.text()).toContain('500')
+    expect(tree.text()).toContain('boom')
+    // 大整数保留原始 token，不变成 9007199254740992
+    expect(tree.text()).toContain('9007199254740993')
+    expect(tree.text()).not.toContain('9007199254740992')
+    // 实际 Content-Type（含参数）与浏览器解码后文本大小
+    expect(wrapper.find('.rb-ct').text()).toBe('application/json; charset=utf-8')
+    expect(wrapper.find('.rb-size').text()).toBe(`${raw.length} B`)
+    wrapper.unmount()
+  })
+
+  it('Mock 响应以生成的 rawText 展示，并保留明确的 Mock 标记', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    wrapper.findComponent({ name: 'ElSwitch' }).vm.$emit('update:modelValue', true)
+    await wrapper.vm.$nextTick()
+    await wrapper.find('.try-bar .el-button--primary').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.try-status').exists()).toBe(true), { timeout: 2000 })
+    expect(wrapper.find('.try-resp-head .el-tag').text()).toBe('模拟')
+    expect(wrapper.find('.jv').exists()).toBe(true)
+    // mockResponse 的 headers 为小写 content-type: application/json
+    expect(wrapper.find('.rb-ct').text()).toBe('application/json')
+    wrapper.unmount()
+  })
+
+  it('新响应重置展开状态；用户手动选择的模式在同接口后续兼容响应保留，不适用时自动 Raw', async () => {
+    const { wrapper } = await mountTry(endpointOf('/schema-tests/params/echo', 'get'))
+    const nested = '{"a":{"b":{"c":{"d":1}}}}'
+    sendMock.mockResolvedValueOnce(jsonResponse(nested))
+    await send(wrapper)
+    expect(wrapper.findAll('.jv-row')).toHaveLength(5)
+    // 展开 depth=2 的折叠容器 b
+    await wrapper.find('.jv-collapsed .jv-toggle').trigger('click')
+    expect(wrapper.findAll('.jv-row')).toHaveLength(7)
+
+    // 手动选择 Raw（父组件持有模式偏好，ResponseBody 会随新响应重挂载）
+    wrapper.findComponent(ResponseBody).vm.$emit('update:modePreference', 'raw')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.rb-raw').exists()).toBe(true)
+    expect(wrapper.find('.jv').exists()).toBe(false)
+
+    // 同接口第二个合法 JSON 响应：仍为 Raw，展开状态重置为默认两层
+    sendMock.mockResolvedValueOnce(jsonResponse('{"x":{"y":{"z":2}}}'))
+    await send(wrapper)
+    expect(wrapper.find('.rb-raw').exists()).toBe(true)
+    expect(wrapper.find('.rb-raw').text()).toBe('{"x":{"y":{"z":2}}}')
+    wrapper.findComponent(ResponseBody).vm.$emit('update:modePreference', 'pretty')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.jv').exists()).toBe(true)
+    expect(wrapper.findAll('.jv-row')).toHaveLength(5)
+
+    // 非法 JSON：即使偏好 Pretty 也自动 Raw，Pretty 入口禁用，并提示 Content-Type 不符
+    sendMock.mockResolvedValueOnce(jsonResponse('not json'))
+    await send(wrapper)
+    expect(wrapper.find('.rb-raw').exists()).toBe(true)
+    expect(wrapper.find('.rb-raw').text()).toBe('not json')
+    expect(wrapper.find('.rb-mode .is-disabled').exists()).toBe(true)
+    expect(wrapper.find('.rb-hint.warning').text()).toContain('application/json; charset=utf-8')
+
+    // 后续再次收到合法 JSON：之前手动选择的 Pretty 仍保留
+    sendMock.mockResolvedValueOnce(jsonResponse('{"ok":true}'))
+    await send(wrapper)
+    expect(wrapper.find('.jv').exists()).toBe(true)
+    expect(wrapper.find('.rb-raw').exists()).toBe(false)
     wrapper.unmount()
   })
 })

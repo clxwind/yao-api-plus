@@ -14,11 +14,18 @@ import { appendPath, isHttpUrl } from '@/utils/baseUrl'
 // 本模块不依赖界面语言：工具自身的错误以 RequestError 携带消息描述符（request.error.*）抛出，
 // 由界面按当前语言渲染；非本模块抛出的异常（浏览器 / 网络）原样透出给调用方分类。
 
+/**
+ * 调试响应。`rawText` 是浏览器 `Response.text()` 解码后的完整响应文本（不是网络层原始字节），
+ * 作为响应展示与复制的唯一事实来源。原 `data` 字段在界面中没有消费者，保留它只会对同一响应
+ * 再做一次 JSON.parse 并多持有一份数据；现已移除，由展示层的无损解析器按需解析 `rawText`。
+ * Mock 响应的 `rawText` 由示例数据生成。
+ */
 export interface TryResponse {
   status: number
   statusText: string
   headers: Record<string, string>
-  data: unknown
+  /** 完整响应文本（浏览器解码后），展示 / 复制的唯一事实来源 */
+  rawText: string
   durationMs: number
   mock: boolean
 }
@@ -173,15 +180,6 @@ function normalizeHeaders(h: Headers): Record<string, string> {
   return out
 }
 
-function tryParse(raw: unknown): unknown {
-  if (typeof raw !== 'string') return raw
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return raw
-  }
-}
-
 export async function sendRequest(
   input: TryRequestInput,
   signal?: AbortSignal
@@ -222,13 +220,14 @@ export async function sendRequest(
     ex.durationMs = durationMs
     throw ex
   }
-  // 读取原始文本，避免自动 JSON 解析后再 stringify 失真
+  // 读取完整响应文本（浏览器解码后，非网络层原始字节）：作为展示 / 复制的唯一事实来源，避免再序列化失真；
+  // 响应体完整读入内存，超大数据受浏览器内存限制（本轮不做流式读取）
   const rawText = await res.text()
   return {
     status: res.status,
     statusText: res.statusText,
     headers: normalizeHeaders(res.headers),
-    data: tryParse(rawText),
+    rawText,
     durationMs,
     mock: false
   }
@@ -266,7 +265,7 @@ export async function mockResponse(
       'content-type': 'application/json',
       'x-yaodoc-mock': 'true'
     },
-    data: exampleData,
+    rawText: JSON.stringify(exampleData, null, 2) ?? '',
     durationMs,
     mock: true
   }

@@ -9,6 +9,7 @@ import {
   isRequestError,
   isSensitiveHeader,
   mergeHeaders,
+  mockResponse,
   sendRequest,
   validateRequestUrl
 } from './request'
@@ -36,8 +37,18 @@ describe('sendRequest（fetch，禁止自动跟随重定向）', () => {
     expect(init.credentials).toBe('same-origin')
     expect(init.headers.get('X-Api-Key')).toBe('k')
     expect(init.headers.get('Accept')).toBe('application/json, text/plain, */*')
-    expect(res).toMatchObject({ status: 200, mock: false, data: { ok: true } })
+    expect(res).toMatchObject({ status: 200, mock: false, rawText: '{"ok":true}' })
+    // data 字段已移除：界面不再对同一响应做第二次 JSON.parse，也不持有额外数据副本
+    expect('data' in res).toBe(false)
     expect(res.headers['content-type']).toBe('application/json')
+  })
+
+  it('保留 Response.text() 的完整文本：大整数、重复键、指数、转义与首尾空白均不被改写', async () => {
+    const raw = ' \n{"n":9007199254740993,"n":-0,"e":1E+2,"s":"\\u0041\\n"}\r\n'
+    fetchReturning(new Response(raw, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } }))
+    const res = await sendRequest(INPUT)
+    expect(res.rawText).toBe(raw)
+    expect(res.headers['content-type']).toBe('application/json; charset=utf-8')
   })
 
   it('目标返回重定向（opaqueredirect）→ 明确提示并阻止，不发送下一跳、不重试', async () => {
@@ -69,7 +80,28 @@ describe('sendRequest（fetch，禁止自动跟随重定向）', () => {
     const res = await sendRequest(INPUT)
     expect(res.status).toBe(404)
     expect(res.statusText).toBe('Not Found')
-    expect(res.data).toEqual({ detail: 'nope' })
+    expect(res.rawText).toBe('{"detail":"nope"}')
+  })
+
+  it('mockResponse：生成与展示对应的完整文本并保留明确的 Mock 标记', async () => {
+    vi.useFakeTimers()
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      const example = { id: 7, big: '9007199254740993', nested: { ok: true } }
+      const pending = mockResponse(201, example)
+      await vi.advanceTimersByTimeAsync(120)
+      const res = await pending
+      expect(res.status).toBe(201)
+      expect(res.statusText).toBe('Created')
+      expect(res.mock).toBe(true)
+      expect(res.rawText).toBe(JSON.stringify(example, null, 2))
+      expect(res.headers['content-type']).toBe('application/json')
+      expect(res.headers['x-yaodoc-mock']).toBe('true')
+      expect('data' in res).toBe(false)
+    } finally {
+      random.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('Accept：未设置时补充 axios 默认值；用户显式配置（名称大小写不敏感）不被覆盖', () => {

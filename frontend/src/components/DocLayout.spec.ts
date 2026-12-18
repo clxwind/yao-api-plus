@@ -5,12 +5,14 @@
  * 语言切换（i18n）同样不得刷新页面或丢失任何组件状态。
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import DocLayout from './DocLayout.vue'
 import EndpointDetail from './EndpointDetail.vue'
 import TryItOut from './TryItOut.vue'
+import ResponseBody from './ResponseBody.vue'
 import LanguageSwitcher from './LanguageSwitcher.vue'
+import { sendRequest } from '@/api/request'
 import { useDocStore, HOME_TAB_ID } from '@/store/doc'
 import { normalizeSpec } from '@/utils/openapi-normalize'
 import { appPlugins, useLocale } from '@/test/helpers'
@@ -18,13 +20,26 @@ import { setLocale } from '@/i18n'
 import type { OpenAPISpec } from '@/types/openapi'
 import demoJson from '@/utils/__fixtures__/demo-openapi.json'
 
+// 使用较小的分页预算验证多 Tab 的窗口状态隔离（不改变真实生产阈值）
+vi.mock('@/utils/json-tree', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/json-tree')>()
+  return { ...actual, VIEWER_LIMITS: { ...actual.VIEWER_LIMITS, maxRenderedRows: 20 } }
+})
+
 vi.mock('@/api/request', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/request')>()
   return {
     ...mod,
     sendRequest: vi
       .fn()
-      .mockResolvedValue({ status: 200, statusText: 'OK', headers: {}, data: { ok: true }, durationMs: 1, mock: false })
+      .mockResolvedValue({
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        rawText: '{"a":{"b":{"c":1}}}',
+        durationMs: 1,
+        mock: false
+      })
   }
 })
 
@@ -189,6 +204,204 @@ describe('DocLayout · 标签页切换保留调试状态', () => {
     expect(wrapper.find('.home-tab .tab-title').text()).toBe('主页')
     expect(mockSwitch(wrapper, ID_A).props('modelValue')).toBe(true)
     reloadSpy.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('多接口的响应、查看模式与折叠状态互相独立；关闭标签后重新打开不残留', async () => {
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_A)
+    doc.openEndpoint(ID_B)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    const tryOf = (id: string) => {
+      const w = wrapper.findAllComponents(TryItOut).find((x) => x.props('endpoint').id === id)
+      if (!w) throw new Error(`TryItOut for ${id} not mounted`)
+      return w
+    }
+    const send = async (id: string) => {
+      await tryOf(id).find('.try-bar .el-button--primary').trigger('click')
+      await flushPromises()
+    }
+
+    // A：发送 → 默认 Pretty 两层展开（5 行），手动展开 depth=2 的容器（7 行），再切换 Raw
+    await send(ID_A)
+    expect(tryOf(ID_A).findAll('.jv-row')).toHaveLength(5)
+    await tryOf(ID_A).find('.jv-collapsed .jv-toggle').trigger('click')
+    expect(tryOf(ID_A).findAll('.jv-row')).toHaveLength(7)
+    tryOf(ID_A).findComponent(ResponseBody).vm.$emit('update:modePreference', 'raw')
+    await wrapper.vm.$nextTick()
+    expect(tryOf(ID_A).find('.rb-raw').exists()).toBe(true)
+
+    // B 尚未发送：没有响应；发送后是独立的默认 Pretty 两层展开
+    expect(tryOf(ID_B).find('.rb').exists()).toBe(false)
+    doc.activateTab(ID_B)
+    await wrapper.vm.$nextTick()
+    await send(ID_B)
+    expect(tryOf(ID_B).find('.jv').exists()).toBe(true)
+    expect(tryOf(ID_B).find('.rb-raw').exists()).toBe(false)
+    expect(tryOf(ID_B).findAll('.jv-row')).toHaveLength(5)
+
+    // 切回 A：浏览器原有响应、Raw 模式与展开状态都保留
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(tryOf(ID_A).find('.rb-raw').exists()).toBe(true)
+    tryOf(ID_A).findComponent(ResponseBody).vm.$emit('update:modePreference', 'pretty')
+    await wrapper.vm.$nextTick()
+    expect(tryOf(ID_A).findAll('.jv-row')).toHaveLength(7)
+
+    // 关闭 A 标签：查看状态随组件销毁；重新打开 A 后新实例没有旧响应与旧模式偏好
+    doc.closeTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAllComponents(TryItOut).some((w) => w.props('endpoint').id === ID_A)).toBe(false)
+    doc.openEndpoint(ID_A)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(tryOf(ID_A).find('.rb').exists()).toBe(false)
+    await send(ID_A)
+    expect(tryOf(ID_A).find('.jv').exists()).toBe(true)
+    expect(tryOf(ID_A).find('.rb-raw').exists()).toBe(false)
+    expect(tryOf(ID_A).findAll('.jv-row')).toHaveLength(5)
+    wrapper.unmount()
+  })
+
+  it('多接口的分页窗口互相独立；切换语言 / 主题保留；重新发送重置首页；关闭标签后释放', async () => {
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_A)
+    doc.openEndpoint(ID_B)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    const tryOf = (id: string) => {
+      const w = wrapper.findAllComponents(TryItOut).find((x) => x.props('endpoint').id === id)
+      if (!w) throw new Error(`TryItOut for ${id} not mounted`)
+      return w
+    }
+    const sendWith = async (id: string, count: number) => {
+      const raw = `[${Array.from({ length: count }, (_, i) => i).join(',')}]`
+      vi.mocked(sendRequest).mockResolvedValueOnce({
+        status: 200,
+        statusText: 'OK',
+        headers: { 'content-type': 'application/json' },
+        rawText: raw,
+        durationMs: 1,
+        mock: false
+      })
+      await tryOf(id).find('.try-bar .el-button--primary').trigger('click')
+      await flushPromises()
+    }
+    const pagerText = (id: string) => tryOf(id).find('.rb-pager').text()
+    const pagerButton = (id: string, text: string) => {
+      const b = tryOf(id).findAll('.rb-pager-row .el-button').find((x) => x.text() === text)
+      if (!b) throw new Error(`pager button not found: ${text}`)
+      return b
+    }
+
+    // A：40 个数字 → 42 逻辑行 / 每页 18 行 / 3 页；翻到第 2 页
+    await sendWith(ID_A, 40)
+    expect(pagerText(ID_A)).toContain('第 1 / 3 页')
+    await pagerButton(ID_A, '下一页').trigger('click')
+    expect(pagerText(ID_A)).toContain('第 2 / 3 页')
+    expect(pagerText(ID_A)).toContain('显示第 19–36 行')
+    // B：独立响应与页码（60 个数字 → 62 行 / 4 页），保持首页
+    doc.activateTab(ID_B)
+    await wrapper.vm.$nextTick()
+    await sendWith(ID_B, 60)
+    expect(pagerText(ID_B)).toContain('第 1 / 4 页')
+    expect(pagerText(ID_B)).toContain('共 62 行逻辑行')
+    // 切回 A：页码保留；B 的页码不受影响
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(pagerText(ID_A)).toContain('第 2 / 3 页')
+    expect(pagerText(ID_B)).toContain('第 1 / 4 页')
+
+    // 语言 / 主题切换不重置分页位置
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(pagerText(ID_A)).toContain('Page 2 of 3')
+    expect(pagerText(ID_A)).toContain('Rows 19–36 of 42 logical rows')
+    document.documentElement.setAttribute('data-theme', 'dark')
+    await wrapper.vm.$nextTick()
+    expect(pagerText(ID_A)).toContain('Page 2 of 3')
+    document.documentElement.removeAttribute('data-theme')
+    document.documentElement.classList.remove('dark')
+    useLocale('zh-CN')
+    await wrapper.vm.$nextTick()
+    expect(pagerText(ID_A)).toContain('第 2 / 3 页')
+
+    // 同接口重新发送：新响应重置到首页（用户模式偏好仍由父组件保留）
+    await sendWith(ID_A, 40)
+    expect(pagerText(ID_A)).toContain('第 1 / 3 页')
+    expect(pagerText(ID_A)).toContain('显示第 1–18 行')
+
+    // 关闭 A 标签并重新打开：旧响应与分页状态不残留；新实例重新发送从首页开始
+    doc.closeTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findAllComponents(TryItOut).some((w) => w.props('endpoint').id === ID_A)).toBe(false)
+    doc.openEndpoint(ID_A)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    expect(tryOf(ID_A).find('.rb').exists()).toBe(false)
+    await sendWith(ID_A, 40)
+    expect(pagerText(ID_A)).toContain('第 1 / 3 页')
+    wrapper.unmount()
+  })
+
+  it('主内容独立滚动：返回顶部按钮随当前容器位置更新，切换接口 Tab 恢复各自滚动位置', async () => {
+    const { wrapper, doc } = await mountLayout()
+    doc.openEndpoint(ID_A)
+    doc.openEndpoint(ID_B)
+    doc.activateTab(ID_A)
+    await wrapper.vm.$nextTick()
+    const content = wrapper.find('.doc-content').element as HTMLElement
+    const scrollTo = vi.fn((options: { top?: number }) => {
+      content.scrollTop = options.top ?? 0
+      content.dispatchEvent(new Event('scroll'))
+    })
+    content.scrollTo = scrollTo as unknown as typeof content.scrollTo
+    // 初始在顶部：短 / 未滚动到阈值不显示
+    expect(wrapper.find('.backtop-btn').exists()).toBe(false)
+    content.scrollTop = 399
+    content.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.backtop-btn').exists()).toBe(false)
+    content.scrollTop = 500
+    content.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    const btn = wrapper.find('.backtop-btn')
+    expect(btn.exists()).toBe(true)
+    expect(btn.attributes('aria-label')).toBe('返回顶部')
+    // 点击只滚动当前 .doc-content 到顶部，随后自动隐藏
+    await btn.trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    expect(content.scrollTop).toBe(0)
+    expect(wrapper.find('.backtop-btn').exists()).toBe(false)
+    // A 滚动到 650 后切到 B（顶部）：恢复 B 的 0 并根据当前位置隐藏按钮
+    content.scrollTop = 650
+    content.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.backtop-btn').exists()).toBe(true)
+    doc.activateTab(ID_B)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(content.scrollTop).toBe(0)
+    expect(wrapper.find('.backtop-btn').exists()).toBe(false)
+    // B 滚动到 460；切回 A 恢复 650，按钮按恢复后的位置显示
+    content.scrollTop = 460
+    content.dispatchEvent(new Event('scroll'))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.backtop-btn').exists()).toBe(true)
+    doc.activateTab(ID_A)
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(content.scrollTop).toBe(650)
+    expect(wrapper.find('.backtop-btn').exists()).toBe(true)
+    // 语言切换不触发滚动，文案随语言更新
+    setLocale('en-US')
+    await wrapper.vm.$nextTick()
+    expect(content.scrollTop).toBe(650)
+    expect(wrapper.find('.backtop-btn').attributes('aria-label')).toBe('Back to top')
+    useLocale('zh-CN')
+    await wrapper.vm.$nextTick()
     wrapper.unmount()
   })
 })
